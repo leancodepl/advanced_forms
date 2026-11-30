@@ -89,7 +89,7 @@ Failure and retry on the button, an error summary, or focus on the first invalid
 
 ## 5. Open the branch this screen needs
 
-- Server errors, read-only, reset, or prefilling an edit form: [server](references/server.md).
+- Server errors (one with `setError`, a whole response with `serverError:` and `assignServerErrors`), read-only, reset, or prefilling an edit form: [server](references/server.md).
 - A section, a switch, or a wizard step: [subforms](references/subforms.md).
 
 **Done when** server errors, prefill, read-only, and subform behavior match that file, or the screen has none of them.

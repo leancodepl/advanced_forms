@@ -10,6 +10,7 @@ field.reset();                      // back to initialValue; clears both errors,
                                     // the async verdict, and lastFailure; untouched
                                     // again. Works while read-only. Keeps readOnly
                                     // and validationMode — those are configuration.
+form.assignServerErrors(errors);    // a whole response: each field takes its own, the rest comes back
 form.markReadOnly();
 form.clearErrors();
 form.resetAll();
@@ -42,7 +43,7 @@ String translate(SignupError error) => switch (error) {
 
 ## A whole response at once
 
-When the server answers a submit with a list of errors, each field says which ones are its own with `serverError:`, and `form.applyServerErrors(errors)` hands the list out. It returns the errors no field shows; the analyzer warns when that result is dropped.
+When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes in the cubit. Each field says which errors are its own with `serverError:`, and `form.assignServerErrors(errors)` hands the list out. It returns the errors no field shows; the analyzer warns when that result is dropped.
 
 ```dart
 // Written once per backend. The parameter is an Object: match on your own type.
@@ -58,7 +59,7 @@ final email = AdvancedTextFieldController<SignupError>(
 );
 
 // After validate() and after the await:
-final rest = form.applyServerErrors(response.errors.entries);
+final rest = form.assignServerErrors(response.errors.entries);
 if (rest.isNotEmpty) showFormError(rest.first.value);
 ```
 

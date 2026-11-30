@@ -68,7 +68,7 @@ class ProviderForm extends AdvancedFormController {
 void main() {
   test('one line per field replaces the switch in the cubit', () {
     final form = ProviderForm();
-    final unclaimed = form.applyServerErrors(const [
+    final unclaimed = form.assignServerErrors(const [
       ValidationError(Codes.addressIsTooLong, 'too long', 'Address'),
       ValidationError(Codes.locationIsNull, 'null', 'Location'),
       ValidationError(Codes.providerLimitReached, 'limit', ''),

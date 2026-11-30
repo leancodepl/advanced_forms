@@ -384,7 +384,7 @@ field.clearErrors();                   // clear everything, including the last a
 
 `markReadOnly()` freezes the value; how the widget *looks* is yours to decide. Widgets with a nullable callback — `Switch`, `Checkbox`, `DropdownButton` — grey out on their own once `getValueSetter()` returns `null`. A text field does not: `TextField.readOnly` blocks typing but keeps the enabled styling, so pass `enabled: !state.readOnly` too when a frozen field should also look frozen.
 
-When the server answers a submit with a list of errors, a field can say which ones are its own with `serverError:`, and `form.applyServerErrors(errors)` hands the list out and returns what no field shows — see [Mapping a response onto fields](https://advanced-forms.leancode.co/docs/server-errors/mapping).
+When the server answers a submit with a list of errors, a field can say which ones are its own with `serverError:`, and `form.assignServerErrors(errors)` hands the list out and returns what no field shows — see [Mapping a response onto fields](https://advanced-forms.leancode.co/docs/server-errors/mapping).
 
 `setError(null)` is what makes the "apply the server's response to every field" pattern work: fields the server accepted end up `valid` with nothing to show, rather than `invalid` with nothing to show.
 

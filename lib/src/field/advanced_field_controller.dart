@@ -46,7 +46,7 @@ class AdvancedFieldController<T, E extends Object>
   /// Pass [serverError] to say which errors of a server response are this
   /// field's: it gets one error of the response and returns the error to show
   /// here, or null when that one is not about this field. The form's
-  /// `applyServerErrors` asks every field. The response can be of any shape, so
+  /// `assignServerErrors` asks every field. The response can be of any shape, so
   /// match on your own type:
   ///
   /// ```dart
@@ -203,7 +203,7 @@ class AdvancedFieldController<T, E extends Object>
 
   /// What this field shows for one error of a server response: the answer of
   /// the `serverError` callback, or null when the error is not this field's.
-  /// What `AdvancedFormController.applyServerErrors` asks.
+  /// What `AdvancedFormController.assignServerErrors` asks.
   @internal
   E? serverErrorFor(Object serverError) => _serverError?.call(serverError);
 

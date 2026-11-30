@@ -197,11 +197,11 @@ class AdvancedFormController
   /// switched off; their errors come back with the rest.
   ///
   /// ```dart
-  /// final rest = form.applyServerErrors(failure.validationErrors);
+  /// final rest = form.assignServerErrors(failure.validationErrors);
   /// if (rest.isNotEmpty) showError(rest.first.message);
   /// ```
   @useResult
-  List<S> applyServerErrors<S extends Object>(Iterable<S> errors) {
+  List<S> assignServerErrors<S extends Object>(Iterable<S> errors) {
     if (isDisposed) {
       return errors.toList();
     }

@@ -1,6 +1,6 @@
 ## Unreleased
 
-* A field can say which errors of a server response are its own with `serverError:`, and `form.applyServerErrors(errors)` hands a whole response out and returns the errors no field shows.
+* A field can say which errors of a server response are its own with `serverError:`, and `form.assignServerErrors(errors)` hands a whole response out and returns the errors no field shows.
 
 ## 0.3.0
 

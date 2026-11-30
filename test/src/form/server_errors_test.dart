@@ -1,5 +1,5 @@
 // A server response mapped onto fields: each field says which errors are its
-// own with `serverError:`, and `form.applyServerErrors()` hands them out.
+// own with `serverError:`, and `form.assignServerErrors()` hands them out.
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -182,7 +182,7 @@ void main() {
       const ValidationError(Codes.providerLimitReached, 'Limit reached', ''),
     ];
 
-    final unclaimed = form.applyServerErrors(response);
+    final unclaimed = form.assignServerErrors(response);
 
     expect(form.name.error, ProviderError.nameIsTooLong);
     expect(form.location.error, ProviderError.locationLatitudeIsOutOfRange);
@@ -193,7 +193,7 @@ void main() {
 
   test('the next edit of a field clears its server error', () {
     final form = ProviderForm();
-    final rest = form.applyServerErrors([
+    final rest = form.assignServerErrors([
       const ValidationError(Codes.nameIsTooLong, 'Name too long', 'Name'),
     ]);
     expect(rest, isEmpty);
@@ -204,7 +204,7 @@ void main() {
   test('a field shows the first of its errors; the others come back', () {
     final form = ProviderForm();
     const tooLong = ValidationError(Codes.nameIsTooLong, 'Too long', 'Name');
-    final rest = form.applyServerErrors(const [
+    final rest = form.assignServerErrors(const [
       ValidationError(Codes.nameIsNullOrEmpty, 'Empty', 'Name'),
       tooLong,
     ]);
@@ -215,10 +215,10 @@ void main() {
 
   test('nothing is cleared: a field that takes nothing keeps its state', () {
     final form = ProviderForm();
-    final first = form.applyServerErrors(const [
+    final first = form.assignServerErrors(const [
       ValidationError(Codes.nameIsTooLong, 'Too long', 'Name'),
     ]);
-    final second = form.applyServerErrors(const <ValidationError>[]);
+    final second = form.assignServerErrors(const <ValidationError>[]);
     expect([...first, ...second], isEmpty);
     expect(form.name.error, ProviderError.nameIsTooLong);
   });
@@ -226,7 +226,7 @@ void main() {
   test('a subtree with validation switched off is not asked', () {
     final form = CheckoutForm();
     form.address.setValidationEnabled(false);
-    final rest = form.applyServerErrors(
+    final rest = form.assignServerErrors(
       {'address.street': 'Unknown street'}.entries,
     );
     expect(form.address.street.error, isNull);
@@ -243,21 +243,21 @@ void main() {
     );
     final form = AdvancedFormController()..registerFields([good, bad]);
     expect(
-        () => form.applyServerErrors(<Object>['good', 42]), throwsA(anything));
+        () => form.assignServerErrors(<Object>['good', 42]), throwsA(anything));
     expect(good.error, isNull);
   });
 
   test('a disposed form takes nothing', () {
     final form = ProviderForm()..dispose();
     const error = ValidationError(Codes.nameIsTooLong, 'Too long', 'Name');
-    expect(form.applyServerErrors(const [error]), [error]);
+    expect(form.assignServerErrors(const [error]), [error]);
   });
 
   test('two forms that share a response: chain them', () {
     final profile = CheckoutForm();
     final address = AddressForm();
-    final rest = address.applyServerErrors(
-      profile.applyServerErrors(
+    final rest = address.assignServerErrors(
+      profile.assignServerErrors(
         {'email': 'Taken', 'address.city': 'Unknown', 'captcha': 'x'}.entries,
       ),
     );
@@ -270,7 +270,7 @@ void main() {
 
   test('a path-keyed 422 reaches subform fields and cross-field pairs', () {
     final form = CheckoutForm();
-    final unclaimed = form.applyServerErrors(
+    final unclaimed = form.assignServerErrors(
       {
         'email': 'Already registered',
         'address.street': 'Unknown street',
@@ -290,7 +290,7 @@ void main() {
   test('a detached section is not offered anything', () {
     final form = CheckoutForm();
     form.removeSubform(form.address);
-    final unclaimed = form.applyServerErrors(
+    final unclaimed = form.assignServerErrors(
       {'address.street': 'Unknown street'}.entries,
     );
     expect(form.address.street.error, isNull);

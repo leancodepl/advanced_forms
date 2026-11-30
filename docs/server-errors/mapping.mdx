@@ -28,14 +28,14 @@ Future<void> submit() async {
 
   final result = await cqrs.run(CreateProvider(name: form.name.fieldValue, ...));
   if (result case CommandFailure(:final validationErrors)) {
-    final rest = form.applyServerErrors(validationErrors);
+    final rest = form.assignServerErrors(validationErrors);
     // Also a failure without validation errors, such as no network.
     if (validationErrors.isEmpty || rest.isNotEmpty) emit(const SubmitFailed());
   }
 }
 ```
 
-`applyServerErrors` takes any iterable. It asks every field in the tree about every error, subforms included, and
+`assignServerErrors` takes any iterable. It asks every field in the tree about every error, subforms included, and
 returns the errors no field shows, typed as you passed them. Those are about the form as a whole (a limit reached, a
 rule thrown from the handler), or they are errors you forgot to give to a field. Show them next to the submit button
 or in a snackbar. The analyzer warns when the result is not used.
@@ -44,7 +44,7 @@ or in a snackbar. The analyzer warns when the result is not used.
 
 `serverError` gets one error of the response and returns the error this field should show, or `null` when that one is
 not about this field. The package does not know your backend, so the parameter is an `Object`: whatever you passed to
-`applyServerErrors`. `claims` above is not part of the package. It is a few lines you write once for your backend.
+`assignServerErrors`. `claims` above is not part of the package. It is a few lines you write once for your backend.
 
 Because the parameter is an `Object`, a mismatch is silent: pass a list of something the functions do not match, and
 no field takes anything. That is one more reason to do something visible with what comes back.
@@ -126,7 +126,7 @@ Two things to know when you write it:
 ## The rules
 
 - **Nothing is cleared.** A field that takes no error keeps the state it has, so two responses in a row add up. Call
-  `applyServerErrors` after `validate()` and after the `await`, as with
+  `assignServerErrors` after `validate()` and after the `await`, as with
   [`setError`](./index.mdx#how-seterror-behaves).
 - **Several fields may show the same error.** A rule about a date range can mark both dates.
 - **A field shows one error.** Of several it answers to, it shows the first, and the others come back with the rest,
