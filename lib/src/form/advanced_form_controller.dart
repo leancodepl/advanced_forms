@@ -177,10 +177,8 @@ class AdvancedFormController
     _publishValidationMode(_ownMode ?? mode);
   }
 
-  /// Resets all leaf fields to their initial states. This includes a section
-  /// added with `enabled` that is switched off right now: the form keeps its
-  /// values, so a reset that skipped it would bring them back with the
-  /// section.
+  /// Resets all leaf fields to their initial states, including the fields of
+  /// sections added with `enabled` that are switched off.
   void resetAll() {
     final switchedOff = [
       for (final section in _subformConditions.keys)
