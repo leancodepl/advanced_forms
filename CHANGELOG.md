@@ -1,5 +1,6 @@
 ## Unreleased
 
+* A form can be saved as a draft and put back: `form.toJson()` returns the values of the fields that have a `jsonKey`, `form.restore(json)` prefills them, and `form.autosave(save)` calls you whenever a value changes.
 * Fixed `resetAll()` skipping a section added with `enabled:` when the reset itself switched it off, or when it was off already; its old values no longer come back with the section.
 * `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent form's `wasModified` follows a subform added or removed deeper in the tree.
 * Fixed a plain `addSubform` keeping the `enabled:` condition the section had, so the section was detached again later.

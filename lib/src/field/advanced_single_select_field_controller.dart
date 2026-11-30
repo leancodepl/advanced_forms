@@ -1,10 +1,15 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
+import 'package:collection/collection.dart';
 
 /// A specialization of [AdvancedFieldController] for a single choice of [V] from a
 /// list of [options].
 class AdvancedSingleSelectFieldController<V, E extends Object>
     extends AdvancedFieldController<V?, E> {
   /// Creates a new [AdvancedSingleSelectFieldController].
+  ///
+  /// [toJson] turns one option into JSON for saving, such as its id. Without
+  /// it an enum is saved by name and anything else as it is. No `fromJson` is
+  /// needed: [restore] looks the saved option up in [options].
   AdvancedSingleSelectFieldController({
     required super.initialValue,
     super.validator,
@@ -12,7 +17,17 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
-  }) : _options = List.unmodifiable(options);
+    super.jsonKey,
+    Object? Function(V option)? toJson,
+  })  : _options = List.unmodifiable(options),
+        _optionToJson = toJson;
+
+  final Object? Function(V option)? _optionToJson;
+
+  // A saved option that could not be looked up yet because [options] was
+  // empty. It waits here for the list, and stays in [toJson] meanwhile so
+  // that a save made before the list arrives does not erase it.
+  Object? _awaitingOptions;
 
   List<V> _options;
 
@@ -44,10 +59,83 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     _options = List.unmodifiable(options);
     final current = fieldValue;
     if (current != null && !_options.contains(current)) {
-      prefill(null, force: true);
+      // Not the override: a choice that waits for the list outlives this.
+      super.prefill(null, force: true);
+    }
+    final awaited = _awaitingOptions;
+    if (awaited != null && _options.isNotEmpty) {
+      _awaitingOptions = null;
+      // Forced: the choice was taken before the field was frozen.
+      _selectSaved(awaited, force: true);
     }
     revalidateSync();
     notifyListeners();
+  }
+
+  // A write that is refused changes nothing, the waiting choice included.
+  @override
+  void setValue(V? newValue, {bool force = false}) {
+    if (!value.readOnly || force) {
+      _awaitingOptions = null;
+    }
+    super.setValue(newValue, force: force);
+  }
+
+  @override
+  void prefill(V? newValue, {bool force = false}) {
+    if (!value.readOnly || force) {
+      _awaitingOptions = null;
+    }
+    super.prefill(newValue, force: force);
+  }
+
+  @override
+  void reset() {
+    _awaitingOptions = null;
+    super.reset();
+  }
+
+  Object? _encode(V option) => switch (_optionToJson) {
+        final toJson? => toJson(option),
+        null => option is Enum ? option.name : option,
+      };
+
+  @override
+  Object? toJson() =>
+      _awaitingOptions ??
+      switch (fieldValue) {
+        null => null,
+        final option => _encode(option),
+      };
+
+  /// Selects the option that [toJson] saved, with [prefill]. An option that is
+  /// no longer in [options] is skipped.
+  ///
+  /// While [options] is empty there is nothing to look the option up in, so
+  /// it waits for the next [setOptions] that brings a list, and [toJson] goes
+  /// on returning it until then.
+  @override
+  void restore(Object? json) {
+    if (value.readOnly) {
+      return;
+    }
+    if (json == null) {
+      prefill(null);
+    } else if (options.isEmpty) {
+      _awaitingOptions = json;
+    } else {
+      _awaitingOptions = null;
+      _selectSaved(json, force: false);
+    }
+  }
+
+  void _selectSaved(Object json, {required bool force}) {
+    for (final option in options) {
+      if (const DeepCollectionEquality().equals(_encode(option), json)) {
+        super.prefill(option, force: force);
+        return;
+      }
+    }
   }
 
   /// Sets the value of the field to the [option].

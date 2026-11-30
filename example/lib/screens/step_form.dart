@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:advanced_forms_example/main.dart';
 import 'package:advanced_forms_example/screens/form_page.dart';
@@ -8,6 +10,7 @@ import 'package:advanced_forms_example/widgets/screen_description.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A wizard whose steps are separate pages, validated one page at a time.
 ///
@@ -27,7 +30,7 @@ class StepFormScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<StepFormController>(
-      create: (context) => StepFormController(),
+      create: (context) => StepFormController(preferences: preferences),
       child: const StepForm(),
     );
   }
@@ -41,8 +44,9 @@ class StepForm extends StatefulWidget {
 }
 
 class _StepFormState extends State<StepForm> {
-  final _pageController = PageController();
   late final StepFormController _form = context.read<StepFormController>();
+  // A restored draft may open on a later step.
+  late final _pageController = PageController(initialPage: _form.currentIndex);
 
   @override
   void initState() {
@@ -366,20 +370,58 @@ abstract class WizardStepController extends AdvancedFormController {
 /// Navigation is the app's state, not the package's, so it lives here as plain
 /// fields with `notifyListeners()`; only [next], [back] and [submit] move it.
 class StepFormController extends AdvancedFormController {
-  StepFormController() {
-    addSubform(account);
-    addSubform(address);
+  StepFormController({SharedPreferences? preferences})
+      : _preferences = preferences {
+    // The keys the steps are saved under in the draft.
+    addSubform(account, jsonKey: 'account');
+    addSubform(address, jsonKey: 'address');
     // The Invoice step is conditional: attached while the switch on the
     // Address step is on, detached otherwise. The wizard owns it either way,
     // so its values survive a skip and it is disposed with the wizard. The
     // form re-evaluates the condition itself whenever a value in it changes.
-    addSubform(invoice, enabled: () => address.needsInvoice.fieldValue);
-    addSubform(confirm);
+    addSubform(
+      invoice,
+      jsonKey: 'invoice',
+      enabled: () => address.needsInvoice.fieldValue,
+    );
+    addSubform(confirm, jsonKey: 'confirm');
 
     // Navigation follows: the flow is the steps that are attached right now.
     addListener(_syncActiveSteps);
     _syncActiveSteps();
+
+    // The draft: what the user typed survives the app being killed. Restored
+    // before autosave starts, so reading the draft does not write it back.
+    if (_readDraft() case {'form': final form, 'step': final int step}) {
+      restore(form);
+      _currentIndex = step.clamp(0, _activeSteps.length - 1);
+    }
+    _stopAutosave = autosave(
+      _saveDraft,
+      debounce: const Duration(milliseconds: 300),
+    );
   }
+
+  static const _draftKey = 'step-form-draft';
+  // Null in tests that are not about the draft.
+  final SharedPreferences? _preferences;
+  late final VoidCallback _stopAutosave;
+
+  // A draft that cannot be read is no draft: the form opens empty.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_preferences?.getString(_draftKey) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // The step the user is on is navigation, not a field, so it is saved next
+  // to the form's values.
+  void _saveDraft(Map<String, Object?> form) => _preferences?.setString(
+        _draftKey,
+        jsonEncode({'step': _currentIndex, 'form': form}),
+      );
 
   final account = AccountStepController();
   final address = AddressStepController();
@@ -440,6 +482,9 @@ class StepFormController extends AdvancedFormController {
       }
 
       await Future<void>.delayed(const Duration(milliseconds: 500));
+      // Stopped first: otherwise disposing the form writes the draft back.
+      _stopAutosave();
+      await _preferences?.remove(_draftKey);
       return true;
     } finally {
       _setSubmitting(false);
@@ -449,6 +494,7 @@ class StepFormController extends AdvancedFormController {
   void _goTo(int index) {
     if (index >= 0 && index < _activeSteps.length && index != _currentIndex) {
       _currentIndex = index;
+      _saveDraft(toJson());
       notifyListeners();
     }
   }
@@ -497,11 +543,13 @@ class AccountStepController extends WizardStepController {
   String get title => 'Account';
 
   final email = AdvancedTextFieldController(
+    jsonKey: 'email',
     validator:
         filled(ValidationError.empty) & isEmail(ValidationError.invalidEmail),
     asyncValidation: const AsyncValidation(validator: _checkEmailTaken),
   );
 
+  // No jsonKey: the password is never written to the draft.
   final password = AdvancedTextFieldController(
     validator: filled(ValidationError.empty) &
         atLeastLength(8, ValidationError.toShort),
@@ -535,16 +583,20 @@ class AddressStepController extends WizardStepController {
   String get title => 'Address';
 
   final country = AdvancedSingleSelectFieldController<Country, ValidationError>(
+    jsonKey: 'country',
     initialValue: null,
     options: Country.values,
     validator: notNull(ValidationError.empty),
   );
 
   final city = AdvancedTextFieldController(
+    jsonKey: 'city',
     validator: filled(ValidationError.empty),
   );
 
-  final needsInvoice = AdvancedBooleanFieldController<ValidationError>();
+  final needsInvoice = AdvancedBooleanFieldController<ValidationError>(
+    jsonKey: 'needsInvoice',
+  );
 }
 
 /// Step 3, conditional. Nothing here knows about the condition: it is an
@@ -558,10 +610,12 @@ class InvoiceStepController extends WizardStepController {
   String get title => 'Invoice';
 
   final companyName = AdvancedTextFieldController(
+    jsonKey: 'companyName',
     validator: filled(ValidationError.empty),
   );
 
   final taxId = AdvancedTextFieldController(
+    jsonKey: 'taxId',
     validator: filled(ValidationError.empty) &
         atLeastLength(10, ValidationError.toShort),
   );
@@ -576,7 +630,9 @@ class ConfirmStepController extends WizardStepController {
   @override
   String get title => 'Confirm';
 
-  final newsletter = AdvancedBooleanFieldController<ValidationError>();
+  final newsletter = AdvancedBooleanFieldController<ValidationError>(
+    jsonKey: 'newsletter',
+  );
 
   final acceptTerms = AdvancedBooleanFieldController<ValidationError>(
     validator: mustBeTrue(ValidationError.mustAccept),

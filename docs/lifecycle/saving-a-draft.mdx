@@ -1,0 +1,314 @@
+---
+title: Saving a draft
+description: toJson and restore turn the form's values into plain JSON and back, so a long form survives an app restart. Where the JSON is kept is up to the app.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+A long form, such as an onboarding over several screens, should still be filled in when the user comes back after the
+system killed the app. The package does not store anything. It gives you the values as JSON and takes them back; you
+keep the string in `shared_preferences`, a file, a database, or on your server.
+
+## Say what should be saved
+
+A field is saved under its `jsonKey`, a subform under the `jsonKey` it was added with. Anything without one is left
+out, which is how a password stays out of the draft.
+
+```dart
+class AddressForm extends AdvancedFormController {
+  AddressForm() {
+    registerFields([street, city]);
+  }
+
+  final street = AdvancedTextFieldController<String>(jsonKey: 'street');
+  final city = AdvancedTextFieldController<String>(jsonKey: 'city');
+}
+
+class OnboardingForm extends AdvancedFormController {
+  OnboardingForm() {
+    registerFields([email, password, newsletter]);
+    addSubform(address, jsonKey: 'address');
+  }
+
+  final email = AdvancedTextFieldController<String>(jsonKey: 'email');
+  final password = AdvancedTextFieldController<String>(); // not saved
+  final newsletter = AdvancedBooleanFieldController<String>(jsonKey: 'newsletter');
+  final address = AddressForm();
+}
+```
+
+```dart
+form.toJson();
+// {email: jan@example.com, newsletter: true, address: {street: Wróbla 8A, city: Warszawa}}
+```
+
+Keys only have to be unique within one form. A field's `name` plays no part: it stays a label for error reports, so
+naming a field never puts its value in a draft. A field controller class of your own has to pass the parameter on:
+add `super.jsonKey` to its constructor.
+
+## Save and restore
+
+```dart
+class OnboardingCubit extends Cubit<OnboardingState> {
+  OnboardingCubit(this._prefs) : super(const OnboardingState()) {
+    form.restore(_readDraft());
+    _stopAutosave = form.autosave(_writeDraft);
+  }
+
+  static const _key = 'onboarding-draft';
+  final SharedPreferences _prefs;
+  final form = OnboardingForm();
+  late VoidCallback _stopAutosave;
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_prefs.getString(_key) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _writeDraft(Map<String, Object?> json) =>
+      _prefs.setString(_key, jsonEncode(json));
+
+  @override
+  Future<void> close() {
+    form.dispose();
+    return super.close();
+  }
+}
+```
+
+`restore` writes every value with `prefill`: nothing validates, no field shows an error, and no field counts as edited.
+It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast.
+
+`autosave` calls you with `toJson()` whenever a value anywhere in the tree changes, or a subform is added or removed.
+Call it after `restore`, otherwise reading the draft writes it back.
+
+To write less often, pass a `debounce`. The write then waits until the values have been still for that long. A write
+that is still waiting is made at once when the app leaves the foreground and when the form is disposed, so the last
+keystrokes are not lost to the wait:
+
+```dart
+form.autosave(_writeDraft, debounce: const Duration(milliseconds: 300));
+```
+
+### State that is not in the form
+
+The step of a wizard is navigation, not a field. Save it next to the form's values, and save when it changes, because
+`autosave` only watches the form:
+
+```dart
+void _writeDraft(Map<String, Object?> json) =>
+    _prefs.setString(_key, jsonEncode({'step': state.step, 'form': json}));
+
+void goTo(int step) {
+  emit(state.copyWith(step: step));
+  _writeDraft(form.toJson());
+}
+
+// reading it back, in the constructor
+final draft = _readDraft();
+if (draft case {'form': final saved}) form.restore(saved);
+if (draft case {'step': final int step}) emit(state.copyWith(step: step));
+```
+
+Read the two separately, as above, so that a draft without a step still fills the form.
+
+### Deleting the draft
+
+The function `autosave` returns stops it and drops a write that is still waiting. Stop before you delete the draft,
+otherwise the waiting write, or the one made when the form is disposed, puts it back.
+
+```dart
+Future<void> submit() async {
+  if (!await form.validate()) return;
+  await api.register(...);
+  _stopAutosave();
+  await _prefs.remove(_key);
+}
+
+Future<void> startOver() async {
+  _stopAutosave(); // every reset value is a change
+  form.resetAll();
+  _stopAutosave = form.autosave(_writeDraft);
+  await _prefs.remove(_key);
+}
+```
+
+Start saving again before the `await`, as above. Otherwise a second tap stops nothing, starts a second autosave, and
+only one of the two can ever be stopped.
+
+## Values that are not JSON
+
+Text, numbers and booleans are saved as they are. For anything else give the field a `toJson` and a `fromJson`, always
+as a pair:
+
+```dart
+final birthDate = AdvancedFieldController<DateTime?, MyError>(
+  jsonKey: 'birthDate',
+  initialValue: null,
+  toJson: (date) => date?.toIso8601String(),
+  fromJson: (json) => json == null ? null : DateTime.parse(json as String),
+);
+```
+
+This includes a typed list such as `List<String>`: JSON gives it back as a `List<dynamic>`, so it needs
+`fromJson: (json) => List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no
+`toJson` is refused when it is saved, with a `StateError` that names it.
+
+A field class of your own can override the two methods instead. `restore` has to end in `prefill`:
+
+```dart
+class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
+  MoneyField({super.jsonKey, super.validator}) : super(initialValue: null);
+
+  @override
+  Object? toJson() => switch (fieldValue) {
+    null => null,
+    Money(:final cents, :final currency) => {'cents': cents, 'currency': currency},
+  };
+
+  @override
+  void restore(Object? json) {
+    switch (json) {
+      case null:
+        prefill(null); // an amount the user cleared
+      case {'cents': final int cents, 'currency': final String currency}:
+        prefill(Money(cents, currency));
+    }
+  }
+}
+```
+
+### Selects
+
+Selects need only the first half. An option is saved as itself, an enum by its name, or as whatever `toJson` makes of
+it. `restore` then looks the saved option up in `options`, so there is nothing to parse:
+
+```dart
+final country = AdvancedSingleSelectFieldController<Country, MyError>(
+  jsonKey: 'country',
+  initialValue: null,
+  options: const [],
+  toJson: (country) => country.code,
+);
+```
+
+The list may arrive later. While `options` is empty, a restored choice waits for it: it is selected by the first
+`setOptions` that brings a list, and it is what `toJson()` returns until then, so a save made while the list loads
+does not erase it. `reset()` and any new value forget it.
+
+One case needs a hand. Selecting the waiting choice is a change of value, so a relation that resets another field
+runs, long after `restore` has finished and can no longer put that field back. Keep the values around the call:
+
+```dart
+// addRelation(country, (c) => c, (_) => city.reset());
+final before = form.toJson();
+form.country.setOptions(countries);
+form.restore(before);
+```
+
+## A list of subforms
+
+A list the user adds to and removes from has no fixed keys, and the members do not exist yet when a draft is read. The
+form that owns the list saves it as an array and builds the members back:
+
+```dart
+class TeamForm extends AdvancedFormController {
+  final members = <MemberForm>[];
+
+  MemberForm addMember() {
+    final member = MemberForm();
+    members.add(member);
+    addSubform(member);
+    return member;
+  }
+
+  void removeMember(MemberForm member) {
+    members.remove(member);
+    removeSubform(member);
+  }
+
+  // A reset form has no members; `super` alone would leave blank ones.
+  @override
+  void resetAll() {
+    while (members.isNotEmpty) removeMember(members.last);
+    super.resetAll();
+  }
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'members': [for (final member in members) member.toJson()],
+  };
+
+  @override
+  void restore(Object? json) {
+    super.restore(json);
+    if (json case {'members': final List<Object?> saved}) {
+      while (members.length < saved.length) addMember();
+      while (members.length > saved.length) removeMember(members.last);
+      for (final (index, member) in members.indexed) {
+        member.restore(saved[index]);
+      }
+    }
+  }
+}
+```
+
+Write an overridden `restore` so that calling it twice with the same JSON changes nothing the second time, as above.
+The form reads a draft again when the app's own relations changed a value that was already put back.
+
+## Drafts get old
+
+A draft can be older than the app that reads it, so `restore` never throws over it:
+
+- anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
+  come from `jsonDecode`),
+- a field whose key is missing keeps the value it has,
+- a value of the wrong type, an option that is gone, or a `fromJson` that throws is skipped. In a debug build the
+  exception is printed, because there it is more likely a mistake in `fromJson`.
+
+`restore` may call a field's `restore` or `fromJson` more than once, so keep them free of side effects.
+
+`toJson` does throw, because that is a mistake in the form and not in the data: two children of one form with the same
+key, or a field with a key whose type does not come back from JSON and has no `toJson`. `autosave` checks this once when
+you call it, and reports rather than throws when it happens later.
+
+## What a restored form is like
+
+- **Sections added with `enabled` come back whether they were on or off**, because the form keeps their values either
+  way. A subform taken out with `removeSubform` is not saved. `autosave` does not watch a section while it is off; the
+  one thing that changes it then, `resetAll()`, is saved.
+- **No errors and no statuses.** A restored form is a prefilled form. Call `validate()` when you need the verdicts.
+- **Fields without a key are empty.** After a restart the user can be on the last step with no password on the first
+  one, so on submit go to the first step that is not valid.
+- **`wasModified` is true** when the restored values of the attached fields differ from the form's initial values, and
+  `resetAll()` goes back to those initial values, not to the draft.
+- **Read-only fields are left alone**, as with `prefill`.
+
+## Testing it
+
+A draft that restores completely gives the same JSON back. Go through `jsonEncode` and `jsonDecode`, as the app does:
+a list or a number can pass the test in memory and still not come back from a string.
+
+```dart
+final saved = jsonEncode(filledForm.toJson());
+final form = OnboardingForm()..restore(jsonDecode(saved));
+expect(form.toJson(), jsonDecode(saved));
+```
+
+The write on leaving the foreground needs the binding, so test it with `testWidgets`:
+
+```dart
+form.autosave(writes.add, debounce: const Duration(seconds: 1));
+form.email.setValue('a');
+tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+expect(writes, hasLength(1));
+```
