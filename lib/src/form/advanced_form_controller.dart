@@ -5,8 +5,6 @@ import 'package:advanced_forms/src/form/advanced_form_state.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-// Older Flutter versions need this import
-// ignore: unnecessary_import
 import 'package:meta/meta.dart';
 
 part 'child_wiring.dart';
@@ -182,6 +180,72 @@ class AdvancedFormController
         (field) => field.reset(),
         (subform) => subform.resetAll(),
       );
+
+  /// Hands the errors of a server response to the fields they belong to, and
+  /// returns the ones no field shows, for a message about the form as a whole.
+  ///
+  /// Every field in the tree is asked about every error, through the
+  /// `serverError` callback it was created with. What a field answers is set
+  /// on it as with [AdvancedFieldController.setError]. Several fields may show
+  /// the same error. A field shows one error: of several it answers to, the
+  /// first, and the others come back with the rest unless another field shows
+  /// them.
+  ///
+  /// Nothing is cleared: a field that takes no error keeps the state it has.
+  /// Fields that do not count towards [AdvancedFormState.canSubmit] are not
+  /// asked, which leaves out detached subforms and subtrees with validation
+  /// switched off; their errors come back with the rest.
+  ///
+  /// ```dart
+  /// final rest = form.applyServerErrors(failure.validationErrors);
+  /// if (rest.isNotEmpty) showError(rest.first.message);
+  /// ```
+  @useResult
+  List<S> applyServerErrors<S extends Object>(Iterable<S> errors) {
+    if (isDisposed) {
+      return errors.toList();
+    }
+
+    // Collected first and set afterwards, so a callback that throws leaves
+    // the form as it was.
+    final fields = _fieldsThatCount().toList();
+    // What each field shows, by its place in [fields].
+    final shown = List<Object?>.filled(fields.length, null);
+    final rest = <S>[];
+    for (final error in errors) {
+      var isShown = false;
+      for (final (index, field) in fields.indexed) {
+        if (shown[index] != null) {
+          continue;
+        }
+        final Object? answer = field.serverErrorFor(error);
+        if (answer != null) {
+          shown[index] = answer;
+          isShown = true;
+        }
+      }
+      if (!isShown) {
+        rest.add(error);
+      }
+    }
+    for (final (index, field) in fields.indexed) {
+      if (shown[index] case final error?) {
+        field.setError(error);
+      }
+    }
+    return rest;
+  }
+
+  // The fields validate() and canSubmit look at.
+  Iterable<AdvancedFieldController<dynamic, dynamic>> _fieldsThatCount() sync* {
+    if (!value.validationEnabled) {
+      return;
+    }
+    yield* value.fields;
+    for (final subform in value.subforms) {
+      yield* subform._fieldsThatCount();
+    }
+  }
 
   /// Clears all errors on all leaf fields.
   void clearErrors() => _broadcast(

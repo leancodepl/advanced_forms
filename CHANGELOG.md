@@ -1,3 +1,7 @@
+## Unreleased
+
+* A field can say which errors of a server response are its own with `serverError:`, and `form.applyServerErrors(errors)` hands a whole response out and returns the errors no field shows.
+
 ## 0.3.0
 
 * You can write your own validation mode: extend `CustomValidationMode`, override `decide`, and set it like a built-in one. A rule sees which event is happening and what happened to the field before, and answers what to run: nothing, the sync validator, or both. An untouched field still validates nothing, and `validate()` still ignores the mode.

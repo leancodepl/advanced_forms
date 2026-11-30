@@ -38,19 +38,37 @@ String translate(SignupError error) => switch (error) {
   RequiredError() => 'This field is required',
   ServerMessage(:final message) => message,
 };
-
-void applyServerErrors(Map<String, String> byFieldName) {
-  // whereType, not cast: cast throws later on a field whose E widened to Object.
-  final fields = value.allFields
-      .whereType<AdvancedFieldController<dynamic, SignupError>>();
-  for (final field in fields) {
-    final message = byFieldName[field.name];
-    field.setError(message == null ? null : ServerMessage(message));
-  }
-}
 ```
 
-Give every field a `name:` when the server addresses fields by name. That loop clears every field the server omitted. That is right after a passing `validate()`: no rule errors remain, and the server is the authority. While the validators' own codes may still be on the fields, write only the named fields — a blanket `setError(null)` erases rule errors too.
+## A whole response at once
+
+When the server answers a submit with a list of errors, each field says which ones are its own with `serverError:`, and `form.applyServerErrors(errors)` hands the list out. It returns the errors no field shows; the analyzer warns when that result is dropped.
+
+```dart
+// Written once per backend. The parameter is an Object: match on your own type.
+SignupError? Function(Object) at(String path) => (error) => switch (error) {
+  MapEntry(key: final String key, value: final String message) when key == path =>
+    ServerMessage(message),
+  _ => null,
+};
+
+final email = AdvancedTextFieldController<SignupError>(
+  validator: filled(RequiredError()),
+  serverError: at('email'),
+);
+
+// After validate() and after the await:
+final rest = form.applyServerErrors(response.errors.entries);
+if (rest.isNotEmpty) showFormError(rest.first.value);
+```
+
+- For error codes, keep the code on the error enum and write `claims([MyError.a, MyError.b])` the same way.
+- It reaches every field that counts, subforms included. A detached subform, or one with validation off, takes nothing and its errors come back in `rest`.
+- Nothing is cleared: a field that takes no error keeps its state. `validate()` at the start of the next submit is what clears.
+- A field shows one error: the first it answers to. The others come back in `rest`.
+- A custom field controller class must forward `super.serverError`.
+- With dot shorthands in the function, write the error type on the controller (`AdvancedTextFieldController<SignupError>`).
+- For one or two server errors, `field.setError(...)` is shorter.
 
 ## Prefilling an edit form
 
