@@ -634,6 +634,20 @@ void main() {
       form.dispose();
     });
 
+    test('unmarkReadOnly', () {
+      subform.registerFields([subformField]);
+      form
+        ..registerFields([field1, field2])
+        ..addSubform(subform)
+        ..markReadOnly()
+        ..unmarkReadOnly();
+
+      expect(field1.value.readOnly, false);
+      expect(field2.value.readOnly, false);
+      expect(subformField.value.readOnly, false);
+      form.dispose();
+    });
+
     test('clearErrors', () {
       field1.setError(_Error1.valueRequired);
       field2.setError(_Error2.malformed);
