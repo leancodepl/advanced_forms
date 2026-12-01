@@ -4,6 +4,8 @@ import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'form_test_helpers.dart';
+
 enum _Error1 { valueRequired, taken }
 
 enum _Error2 { malformed }
@@ -22,13 +24,6 @@ List<S> _record<S>(ValueListenable<S> notifier) {
   final emissions = <S>[];
   notifier.addListener(() => emissions.add(notifier.value));
   return emissions;
-}
-
-/// Counts how many times a [Listenable] fires.
-int Function() _countCalls(Listenable listenable) {
-  var count = 0;
-  listenable.addListener(() => count++);
-  return () => count;
 }
 
 void main() {
@@ -529,7 +524,7 @@ void main() {
       test('fires on field change', () async {
         form.registerFields([field1, field2]);
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         field1.setValue('value');
         await pumpEventQueue();
@@ -545,7 +540,7 @@ void main() {
           ..addSubform(subform);
 
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
         subformField.setValue(123);
         await pumpEventQueue();
 
@@ -556,7 +551,7 @@ void main() {
       test('fires when new fields are registered', () async {
         form.registerFields([field1]);
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         form.registerFields([field1, field2]);
         await pumpEventQueue();
@@ -572,7 +567,7 @@ void main() {
           ..registerFields([field1])
           ..addSubform(subform);
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         subform.registerFields([subformField]);
         await pumpEventQueue();
@@ -585,7 +580,7 @@ void main() {
       test('does not fire on validation error', () async {
         form.registerFields([field1, field2]);
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         field1.setError(_Error1.valueRequired);
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -599,7 +594,7 @@ void main() {
       test('does not fire on a mode change', () async {
         form.registerFields([field1, field2]);
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         field1.setValidationMode(ValidationMode.onUserInteraction);
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -614,7 +609,7 @@ void main() {
         form.registerFields([field1, field2]);
         field1.setValue('value');
         await pumpEventQueue();
-        final getCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form.onValuesChanged);
 
         field1.setValue('value');
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1469,7 +1464,7 @@ void main() {
         addTearDown(subform.dispose);
         addTearDown(subformField.dispose);
 
-        final getCount = _countCalls(form);
+        final getCount = countCalls(form);
 
         live.setValue(10);
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -1487,9 +1482,9 @@ void main() {
         await pumpEventQueue();
         expect(form.value.validationErrors, {field1: _Error1.valueRequired});
 
-        final getCount = _countCalls(form);
-        final getStatusCount = _countCalls(form.onStatusChanged);
-        final getValuesCount = _countCalls(form.onValuesChanged);
+        final getCount = countCalls(form);
+        final getStatusCount = countCalls(form.onStatusChanged);
+        final getValuesCount = countCalls(form.onValuesChanged);
 
         // The status stays `invalid`, so only the error tells the form that a
         // derived aggregate moved.
@@ -1514,8 +1509,8 @@ void main() {
         field1.setError(_Error1.valueRequired);
         await pumpEventQueue();
 
-        final getCount = _countCalls(form);
-        final getStatusCount = _countCalls(form.onStatusChanged);
+        final getCount = countCalls(form);
+        final getStatusCount = countCalls(form.onStatusChanged);
 
         field1.setError(_Error1.taken);
 
