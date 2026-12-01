@@ -43,7 +43,7 @@ String translate(SignupError error) => switch (error) {
 
 ## A whole response at once
 
-When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes in the cubit. Each field says which errors are its own with `serverError:`, and `form.assignServerErrors(errors)` hands the list out. It returns the errors no field shows; the analyzer warns when that result is dropped.
+When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `serverError:`, and `form.assignServerErrors(errors)` hands the list out. It returns the errors no field shows; the analyzer warns when that result is dropped.
 
 ```dart
 // Written once per backend. The parameter is an Object: match on your own type.

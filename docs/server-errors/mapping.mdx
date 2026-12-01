@@ -10,8 +10,9 @@ AI-Provenance:
 */}
 
 When the only server check runs on submit, the answer is a list of errors for the whole form, and something has to
-decide which field shows which. Written by hand that is a `switch` over error codes in the cubit, one `setError` per
-case. It has to know every field of every subform, and an error it does not know is dropped without a word.
+decide which field shows which. Written by hand that is a `switch` over error codes in the code that submits the form,
+one `setError` per case. It has to know every field of every subform, and an error it does not know is dropped without
+a word.
 
 Instead, each field says which errors are its own, and the form hands the response out:
 
@@ -30,7 +31,7 @@ Future<void> submit() async {
   if (result case CommandFailure(:final validationErrors)) {
     final rest = form.assignServerErrors(validationErrors);
     // Also a failure without validation errors, such as no network.
-    if (validationErrors.isEmpty || rest.isNotEmpty) emit(const SubmitFailed());
+    if (validationErrors.isEmpty || rest.isNotEmpty) showSubmitFailed();
   }
 }
 ```
@@ -135,8 +136,8 @@ Two things to know when you write it:
   errors come back with the rest.
 - **A function that throws leaves the form as it was.** Errors are set only after every field has answered.
 - **Ask the form the user is looking at.** A field on an earlier wizard step, or a read-only one, takes its error like
-  any other, and the user cannot edit it there. With two forms in one cubit, ask the one on screen and show the rest
-  as a general error.
+  any other, and the user cannot edit it there. When one submit covers two forms, ask the one on screen and show the
+  rest as a general error.
 
 ## After the errors land
 

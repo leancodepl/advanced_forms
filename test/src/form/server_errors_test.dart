@@ -43,7 +43,8 @@ enum ProviderError {
 }
 
 /// A form with a dozen server codes. Each field says which server errors are
-/// its own, next to its validator. The cubit no longer knows the fields.
+/// its own, next to its validator. The code that submits the form no longer
+/// knows the fields.
 class ProviderForm extends AdvancedFormController {
   ProviderForm() {
     registerFields([name, description, address, location, type, cover, thumb]);
