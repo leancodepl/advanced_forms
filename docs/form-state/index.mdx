@@ -170,6 +170,6 @@ class _DraftFormState extends State<DraftForm> {
 ## Listening outside widgets
 
 To react without a builder, `form.onValuesChanged` and `form.onStatusChanged` are `Listenable`s covering the whole
-tree, subforms included: the first fires when any leaf value changes or fields are registered, the second when any
-leaf's status or error changes. Pass a named callback so you can `removeListener` it later. With `provider`,
+tree, subforms included: the first fires when any leaf value changes, fields are registered, or a subform is added or
+removed; the second when any leaf's status or error changes. Pass a named callback so you can `removeListener` it later. With `provider`,
 `context.select<SignupFormController, bool>((c) => c.value.validating)` subscribes one widget to one slice.

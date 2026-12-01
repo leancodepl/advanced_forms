@@ -22,7 +22,7 @@ mixin _ChildWiring on ChangeNotifier {
   final _onValuesChanged = ChangeNotifier();
 
   /// Fires when any leaf field's value changes (recursively through subforms),
-  /// or when fields are registered.
+  /// when fields are registered, and when a subform is added or removed.
   Listenable get onValuesChanged => _onValuesChanged;
 
   final _onStatusChanged = ChangeNotifier();

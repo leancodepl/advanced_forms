@@ -1,3 +1,9 @@
+## Unreleased
+
+* Fixed `resetAll()` skipping a section added with `enabled:` when the reset itself switched it off, or when it was off already; its old values no longer come back with the section.
+* `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent form's `wasModified` follows a subform added or removed deeper in the tree.
+* Fixed a plain `addSubform` keeping the `enabled:` condition the section had, so the section was detached again later.
+
 ## 0.3.0
 
 * You can write your own validation mode: extend `CustomValidationMode`, override `decide`, and set it like a built-in one. A rule sees which event is happening and what happened to the field before, and answers what to run: nothing, the sync validator, or both. An untouched field still validates nothing, and `validate()` still ignores the mode.

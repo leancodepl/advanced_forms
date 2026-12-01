@@ -27,7 +27,7 @@ The closure is any boolean over the fields' values. `resetAll()` re-runs it, so 
 
 ## Attached, validation off
 
-Detached, a section is out of reach of `resetAll`, `markReadOnly`, `clearErrors`, and `setValidationMode`, and its values are absent from `getFieldValues()`. When those must still reach a section that merely does not apply, keep it attached and switch validation off:
+Detached, a section is out of reach of `markReadOnly`, `clearErrors`, and `setValidationMode`, and its values are absent from `getFieldValues()`. `resetAll` is the exception: it also resets a section its `enabled:` condition has switched off. When those must still reach a section that merely does not apply, keep it attached and switch validation off:
 
 ```dart
 addSubform(invoice);
@@ -48,7 +48,7 @@ void enableGift() => addSubform(gift);
 void disableGift() => removeSubform(gift); // detaches only — gift is not disposed
 ```
 
-- A detached subform is out of `validate`, `resetAll`, `markReadOnly`, `clearErrors`, `setValidationMode`, and the parent's aggregates.
+- A detached subform is out of `validate`, `markReadOnly`, `clearErrors`, `setValidationMode`, and the parent's aggregates. `resetAll` still resets a section switched off by `enabled:`; one removed with `removeSubform` it does not.
 - A subform attached after the first `validate()` matches one attached at build. The mode is broadcast on attach. `validate()` changes nothing about that.
 - A subform with its own `validationMode:` keeps it and stops following the parent.
 - `addSubform` is a no-op when already attached, `removeSubform` when not.
