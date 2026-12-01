@@ -1,8 +1,8 @@
-## Unreleased
+## 0.3.1
 
-* Fixed `resetAll()` skipping a section added with `enabled:` when the reset itself switched it off, or when it was off already; its old values no longer come back with the section.
-* `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent form's `wasModified` follows a subform added or removed deeper in the tree.
-* Fixed a plain `addSubform` keeping the `enabled:` condition the section had, so the section was detached again later.
+* `resetAll()` now also resets a section that its `enabled:` condition has switched off.
+* `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent's `wasModified` stays correct.
+* `addSubform` without `enabled:` now keeps the section attached, even if it was added with `enabled:` before.
 
 ## 0.3.0
 
