@@ -1,6 +1,6 @@
 ---
 title: Mapping a response onto fields
-description: Each field says which server errors are its own. One call hands out a whole response and returns what no field shows.
+description: Each field says which server errors are its own. One call sets a whole response on the fields and returns what no field claims.
 ---
 
 {/*
@@ -14,7 +14,7 @@ decide which field shows which. Written by hand that is a `switch` over error co
 one `setError` per case. It has to know every field of every subform, and an error it does not know is dropped without
 a word.
 
-Instead, each field says which errors are its own, and the form hands the response out:
+Instead, each field says which errors are its own, and one call on the form sets them:
 
 ```dart
 final name = AdvancedTextFieldController<ProviderError>(
@@ -37,7 +37,7 @@ Future<void> submit() async {
 ```
 
 `assignServerErrors` takes any iterable. It asks every field in the tree about every error, subforms included, and
-returns the errors no field shows, typed as you passed them. Those are about the form as a whole (a limit reached, a
+returns the errors no field claims, typed as you passed them. Those are about the form as a whole (a limit reached, a
 rule thrown from the handler), or they are errors you forgot to give to a field. Show them next to the submit button
 or in a snackbar. The analyzer warns when the result is not used.
 
@@ -48,7 +48,7 @@ not about this field. The package does not know your backend, so the parameter i
 `assignServerErrors`. `claims` above is not part of the package. It is a few lines you write once for your backend.
 
 Because the parameter is an `Object`, a mismatch is silent: pass a list of something the functions do not match, and
-no field takes anything. That is one more reason to do something visible with what comes back.
+no field claims anything. That is one more reason to do something visible with what is returned.
 
 ### Error codes
 
@@ -77,17 +77,25 @@ E? Function(Object) claims<E extends HasServerCode>(List<E> mine) =>
 ```
 
 Codes usually belong to one command, and the same number means something else in another. A form that two commands
-use should pass something that tells them apart, such as `errors.map((error) => (CreateProvider, error))`, and match
-on both.
+use should wrap each command's errors in a class of its own, such as `errors.map(CreateProviderError.new)`, and match
+on that class.
 
 ### Paths and messages
 
-When the server sends a field path and a message, match the path and wrap the message:
+When the server sends a field path and a message, give the pair a class of its own, match the path and wrap the
+message:
 
 ```dart
-// fieldErrors: [('traits.email', message), ('password', message)]
+// What the app passes to assignServerErrors.
+final class FieldError {
+  const FieldError(this.path, this.message);
+
+  final String path;
+  final ServerMessage message;
+}
+
 FormError? Function(Object) at(String path) => (error) => switch (error) {
-  (final String errorPath, final ServerMessage message) when errorPath == path =>
+  FieldError(path: final errorPath, :final message) when errorPath == path =>
     ServerFormError(message),
   _ => null,
 };
@@ -98,7 +106,8 @@ final email = AdvancedTextFieldController<FormError>(
 );
 ```
 
-Give the parts of the pattern their types, as above. Nothing else tells Dart what is inside an `Object`.
+A class of your own keeps the pattern short and typed. A record or a `MapEntry` works too, but then every part of the
+pattern needs its type written out, because nothing else tells Dart what is inside an `Object`.
 
 ### Without a helper
 
@@ -117,23 +126,21 @@ final name = AdvancedTextFieldController<ProviderError>(
 
 For one or two server errors, calling `setError` on the field is still the shortest way.
 
-Two things to know when you write it:
-
-- With dot shorthands (`.nameEmpty`, Dart 3.10), write the error type on the controller, as in
-  `AdvancedTextFieldController<ProviderError>`. Dart cannot work it out from the validator in time, neither for the
-  function nor for a generic helper such as `claims([.nameEmpty])`.
-- A field controller class of your own has to pass the parameter on: add `super.serverError` to its constructor.
+With dot shorthands (`.nameEmpty`, Dart 3.10), write the error type on the controller, as in
+`AdvancedTextFieldController<ProviderError>`. Dart cannot work it out from the validator in time, neither for the
+function nor for a generic helper such as `claims([.nameEmpty])`.
 
 ## The rules
 
-- **Nothing is cleared.** A field that takes no error keeps the state it has, so two responses in a row add up. Call
+- **Nothing is cleared.** A field that claims no error keeps the state it has, so two responses in a row add up. Call
   `assignServerErrors` after `validate()` and after the `await`, as with
   [`setError`](./index.mdx#how-seterror-behaves).
-- **Several fields may show the same error.** A rule about a date range can mark both dates.
-- **A field shows one error.** Of several it answers to, it shows the first, and the others come back with the rest,
-  so nothing is lost. For a field that lists its errors, group the response by field before the call.
-- **Only fields that count are asked.** A detached subform, or one with validation switched off, takes nothing, and its
-  errors come back with the rest.
+- **Several fields may claim the same error.** A rule about a date range can mark both dates.
+- **A field may claim several errors.** It shows the first, and the others are not returned: its field is already
+  marked, and the server reports them again on the next submit if they still apply. For a field that lists its errors,
+  group the response by field before the call.
+- **Only fields that `validate()` covers are asked.** A detached subform, or one with validation switched off, claims
+  nothing, and its errors are returned with the rest.
 - **A function that throws leaves the form as it was.** Errors are set only after every field has answered.
 - **Ask the form the user is looking at.** A field on an earlier wizard step, or a read-only one, takes its error like
   any other, and the user cannot edit it there. When one submit covers two forms, ask the one on screen and show the
@@ -141,7 +148,7 @@ Two things to know when you write it:
 
 ## After the errors land
 
-An error a field takes is set with `setError`, so it lives exactly as long. It stays through edits of other fields,
+An error a field shows is set with `setError`, so it lives exactly as long. It stays through edits of other fields,
 and `canSubmit` stays false meanwhile. It goes away when:
 
 - **the user edits that field.** In the modes that validate on an edit, the validator's verdict replaces it at once; in

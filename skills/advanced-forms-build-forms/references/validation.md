@@ -129,7 +129,7 @@ validator: filled<MyError>(RequiredError()) &
 
 ## Async validation
 
-For a check that lives on the server, on any field controller, selects included. A verdict your own save call returns is a [server error](server.md), handed out with `assignServerErrors` or pushed with `setError`, not `asyncValidation`.
+For a check that lives on the server, on any field controller, selects included. A verdict your own save call returns is a [server error](server.md), set with `assignServerErrors` or pushed with `setError`, not `asyncValidation`.
 
 ```dart
 final username = AdvancedTextFieldController(

@@ -191,20 +191,20 @@ class AdvancedFormController
     }
   }
 
-  /// Hands the errors of a server response to the fields they belong to, and
-  /// returns the ones no field shows, for a message about the form as a whole.
+  /// Sets the errors of a server response on the fields they belong to, and
+  /// returns the ones no field claims, for a message about the form as a
+  /// whole.
   ///
   /// Every field in the tree is asked about every error, through the
-  /// `serverError` callback it was created with. What a field answers is set
-  /// on it as with [AdvancedFieldController.setError]. Several fields may show
-  /// the same error. A field shows one error: of several it answers to, the
-  /// first, and the others come back with the rest unless another field shows
-  /// them.
+  /// `serverError` callback it was created with. A field claims every error it
+  /// answers to and shows the first of them, set as with
+  /// [AdvancedFieldController.setError]. Several fields may claim the same
+  /// error.
   ///
-  /// Nothing is cleared: a field that takes no error keeps the state it has.
-  /// Fields that do not count towards [AdvancedFormState.canSubmit] are not
-  /// asked, which leaves out detached subforms and subtrees with validation
-  /// switched off; their errors come back with the rest.
+  /// Nothing is cleared: a field that claims no error keeps the state it has.
+  /// Only fields that [validate] covers are asked, which leaves out detached
+  /// subforms and subtrees with validation switched off; their errors are
+  /// returned with the rest.
   ///
   /// ```dart
   /// final rest = form.assignServerErrors(failure.validationErrors);
@@ -218,42 +218,39 @@ class AdvancedFormController
 
     // Collected first and set afterwards, so a callback that throws leaves
     // the form as it was.
-    final fields = _fieldsThatCount().toList();
-    // What each field shows, by its place in [fields].
-    final shown = List<Object?>.filled(fields.length, null);
-    final rest = <S>[];
+    final fields = _validatedFields().toList();
+    // The first error each field claimed: the one it shows.
+    final shown =
+        Map<AdvancedFieldController<dynamic, dynamic>, Object>.identity();
+    final unclaimed = <S>[];
     for (final error in errors) {
-      var isShown = false;
-      for (final (index, field) in fields.indexed) {
-        if (shown[index] != null) {
-          continue;
-        }
+      var isClaimed = false;
+      for (final field in fields) {
         final Object? answer = field.serverErrorFor(error);
         if (answer != null) {
-          shown[index] = answer;
-          isShown = true;
+          shown.putIfAbsent(field, () => answer);
+          isClaimed = true;
         }
       }
-      if (!isShown) {
-        rest.add(error);
+      if (!isClaimed) {
+        unclaimed.add(error);
       }
     }
-    for (final (index, field) in fields.indexed) {
-      if (shown[index] case final error?) {
-        field.setError(error);
-      }
+    for (final MapEntry(key: field, value: error) in shown.entries) {
+      field.setError(error);
     }
-    return rest;
+    return unclaimed;
   }
 
-  // The fields validate() and canSubmit look at.
-  Iterable<AdvancedFieldController<dynamic, dynamic>> _fieldsThatCount() sync* {
+  // The fields validate() covers: those of this form and of its attached
+  // subforms, without the subtrees that have validation switched off.
+  Iterable<AdvancedFieldController<dynamic, dynamic>> _validatedFields() sync* {
     if (!value.validationEnabled) {
       return;
     }
     yield* value.fields;
     for (final subform in value.subforms) {
-      yield* subform._fieldsThatCount();
+      yield* subform._validatedFields();
     }
   }
 

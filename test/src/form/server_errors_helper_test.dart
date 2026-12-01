@@ -4,13 +4,15 @@
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'server_errors_test.dart' show Codes, ValidationError;
+import 'server_errors_fixtures.dart';
 
 abstract interface class ServerCoded {
   int? get code;
 }
 
-/// Once per app.
+/// The helper an app writes once and uses in every form: it turns a list of
+/// the field's own errors into the field's `serverError` callback, matching
+/// them to the server's errors by code.
 E? Function(Object) claims<E extends ServerCoded>(List<E> mine) =>
     (error) => error is ValidationError
         ? mine.where((e) => e.code == error.code).firstOrNull
@@ -40,20 +42,24 @@ class ProviderForm extends AdvancedFormController {
 
   final name = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.nameIsNullOrEmpty),
-    serverError:
-        claims([ProviderError.nameIsNullOrEmpty, ProviderError.nameIsTooLong]),
+    serverError: claims([
+      ProviderError.nameIsNullOrEmpty,
+      ProviderError.nameIsTooLong,
+    ]),
   );
   final description = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.descriptionIsNullOrEmpty),
     serverError: claims([
       ProviderError.descriptionIsNullOrEmpty,
-      ProviderError.descriptionIsTooLong
+      ProviderError.descriptionIsTooLong,
     ]),
   );
   final address = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.addressIsNullOrEmpty),
-    serverError: claims(
-        [ProviderError.addressIsNullOrEmpty, ProviderError.addressIsTooLong]),
+    serverError: claims([
+      ProviderError.addressIsNullOrEmpty,
+      ProviderError.addressIsTooLong,
+    ]),
   );
   final location = AdvancedFieldController<(double, double)?, ProviderError>(
     initialValue: null,

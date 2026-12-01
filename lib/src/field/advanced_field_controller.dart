@@ -61,8 +61,8 @@ class AdvancedFieldController<T, E extends Object>
     AsyncValidation<T, E>? asyncValidation,
     FocusNode? focusNode,
     this.name,
-    E? Function(Object serverError)? serverError,
-  })  : _serverError = serverError,
+    E? Function(Object error)? serverError,
+  })  : _toFieldError = serverError,
         _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
@@ -104,7 +104,7 @@ class AdvancedFieldController<T, E extends Object>
   // Internals with no public surface.
   final T _initialValue;
   final Validator<T, E> _validator;
-  final E? Function(Object serverError)? _serverError;
+  final E? Function(Object error)? _toFieldError;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
   _ValidationRound<T, E>? _currentRound;
@@ -201,11 +201,11 @@ class AdvancedFieldController<T, E extends Object>
     );
   }
 
-  /// What this field shows for one error of a server response: the answer of
-  /// the `serverError` callback, or null when the error is not this field's.
-  /// What `AdvancedFormController.assignServerErrors` asks.
+  /// What this field shows for one [error] of a server response: the answer
+  /// of the `serverError` callback, or null when the error is not this
+  /// field's. What `AdvancedFormController.assignServerErrors` asks.
   @internal
-  E? serverErrorFor(Object serverError) => _serverError?.call(serverError);
+  E? serverErrorFor(Object error) => _toFieldError?.call(error);
 
   /// Runs a full validation round on the current value and reports whether the
   /// field ended up [AdvancedFieldState.isValid].
