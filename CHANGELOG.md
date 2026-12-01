@@ -1,9 +1,12 @@
 ## Unreleased
 
-* A field can say which errors of a server response are its own with `serverError:`, and `form.assignServerErrors(errors)` hands a whole response out and returns the errors no field shows.
-* Fixed `resetAll()` skipping a section added with `enabled:` when the reset itself switched it off, or when it was off already; its old values no longer come back with the section.
-* `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent form's `wasModified` follows a subform added or removed deeper in the tree.
-* Fixed a plain `addSubform` keeping the `enabled:` condition the section had, so the section was detached again later.
+* New `serverError:` on fields and `form.assignServerErrors(errors)` show the errors of a server response on the right fields.
+
+## 0.3.1
+
+* `resetAll()` now also resets a section that its `enabled:` condition has switched off.
+* `addSubform` and `removeSubform` now fire `onValuesChanged`, so a parent's `wasModified` stays correct.
+* `addSubform` without `enabled:` now keeps the section attached, even if it was added with `enabled:` before.
 
 ## 0.3.0
 
