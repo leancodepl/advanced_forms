@@ -53,8 +53,8 @@ add `super.jsonKey` to its constructor.
 ## Save and restore
 
 ```dart
-class OnboardingCubit extends Cubit<OnboardingState> {
-  OnboardingCubit(this._prefs) : super(const OnboardingState()) {
+class Onboarding {
+  Onboarding(this._prefs) {
     form.restore(_readDraft());
     _stopAutosave = form.autosave(_writeDraft);
   }
@@ -76,13 +76,11 @@ class OnboardingCubit extends Cubit<OnboardingState> {
   void _writeDraft(Map<String, Object?> json) =>
       _prefs.setString(_key, jsonEncode(json));
 
-  @override
-  Future<void> close() {
-    form.dispose();
-    return super.close();
-  }
+  void dispose() => form.dispose();
 }
 ```
+
+`Onboarding` is whatever owns the form in your app: a plain class as here, a `State`, or the form controller itself.
 
 `restore` writes every value with `prefill`: nothing validates, no field shows an error, and no field counts as edited.
 It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast.
@@ -104,18 +102,20 @@ The step of a wizard is navigation, not a field. Save it next to the form's valu
 `autosave` only watches the form:
 
 ```dart
-void _writeDraft(Map<String, Object?> json) =>
-    _prefs.setString(_key, jsonEncode({'step': state.step, 'form': json}));
+final step = ValueNotifier(0);
 
-void goTo(int step) {
-  emit(state.copyWith(step: step));
+void _writeDraft(Map<String, Object?> json) =>
+    _prefs.setString(_key, jsonEncode({'step': step.value, 'form': json}));
+
+void goTo(int value) {
+  step.value = value;
   _writeDraft(form.toJson());
 }
 
 // reading it back, in the constructor
 final draft = _readDraft();
 if (draft case {'form': final saved}) form.restore(saved);
-if (draft case {'step': final int step}) emit(state.copyWith(step: step));
+if (draft case {'step': final int saved}) step.value = saved;
 ```
 
 Read the two separately, as above, so that a draft without a step still fills the form.
