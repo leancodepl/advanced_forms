@@ -175,11 +175,21 @@ class AdvancedFormController
     _publishValidationMode(_ownMode ?? mode);
   }
 
-  /// Resets all leaf fields to their initial states.
-  void resetAll() => _broadcast(
-        (field) => field.reset(),
-        (subform) => subform.resetAll(),
-      );
+  /// Resets all leaf fields to their initial states, including the fields of
+  /// sections added with `enabled` that are switched off.
+  void resetAll() {
+    final switchedOff = [
+      for (final section in _subformConditions.keys)
+        if (!value.subforms.contains(section)) section,
+    ];
+    _broadcast(
+      (field) => field.reset(),
+      (subform) => subform.resetAll(),
+    );
+    for (final section in switchedOff) {
+      section.resetAll();
+    }
+  }
 
   /// Hands the errors of a server response to the fields they belong to, and
   /// returns the ones no field shows, for a message about the form as a whole.
@@ -274,7 +284,9 @@ class AdvancedFormController
   /// `validate`, `canSubmit`, `getFieldValues` and every other broadcast. This
   /// form owns the section either way, so its values stay in its fields and
   /// are there again when it comes back, while its errors are cleared on the
-  /// way out — and it is disposed with this form.
+  /// way out — and it is disposed with this form. [resetAll] is the one
+  /// broadcast that still reaches a section that is off, because it is about
+  /// those kept values.
   ///
   /// Which to use: [enabled] when the decision is a function of the form's
   /// own values; the two calls by hand when it comes from outside the form —
@@ -299,10 +311,13 @@ class AdvancedFormController
       );
     }
     if (enabled == null) {
+      // "Attaches it for good": the condition it had no longer applies.
+      _subformConditions.remove(form);
       if (value.subforms.contains(form)) {
         return;
       }
       _attach(form);
+      _onValuesChanged.notifyListeners();
       return;
     }
 
@@ -314,9 +329,11 @@ class AdvancedFormController
     if (result) {
       if (!value.subforms.contains(form)) {
         _attach(form);
+        _onValuesChanged.notifyListeners();
       }
     } else if (value.subforms.contains(form)) {
       _detach(form);
+      _onValuesChanged.notifyListeners();
     }
   }
 
@@ -378,6 +395,7 @@ class AdvancedFormController
       return;
     }
     _detach(form);
+    _onValuesChanged.notifyListeners();
   }
 
   /// Turns validation for this whole subtree on or off — above every mode.
@@ -473,8 +491,12 @@ class AdvancedFormController
     void Function(AdvancedFieldController<dynamic, dynamic> field) onField,
     void Function(AdvancedFormController subform) onSubform,
   ) {
-    value.fields.forEach(onField);
-    value.subforms.forEach(onSubform);
+    // Copies: a field's reset can switch a conditional section off, and the
+    // section must still get its turn.
+    final fields = value.fields.toList();
+    final subforms = value.subforms.toList();
+    fields.forEach(onField);
+    subforms.forEach(onSubform);
   }
 
   @override

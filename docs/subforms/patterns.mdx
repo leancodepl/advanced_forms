@@ -28,7 +28,7 @@ in it. The form owns the section either way, so **the values stay in its fields*
 checkbox goes back on, while its errors are cleared on the way out — and the section is disposed with the form.
 
 The closure can be any boolean expression over the fields' values. Because the form re-evaluates it after `resetAll()`
-too, a reset checkbox takes the section with it.
+too, a reset checkbox takes the section with it, and the section's own fields are reset as well.
 A condition that depends on something *outside* the form — a service, a route argument — is not re-evaluated for that;
 attach and detach by hand then.
 
@@ -39,9 +39,10 @@ a plain `addSubform` attaches it for good; `addSubform` with a new `enabled:` re
 
 ## Or keep it attached and switch validation off
 
-Detached, the section is out of reach of `resetAll`, `markReadOnly`, `clearErrors` and `setValidationMode`, and its
-values are not part of the form's. When you want those to keep reaching a section that merely does not apply right
-now, keep it attached and use `setValidationEnabled(false)` instead:
+Detached, the section is out of reach of `markReadOnly`, `clearErrors` and `setValidationMode`, and its values are not
+part of the form's. `resetAll` is the exception: it also resets a section that its `enabled` condition has switched
+off, so the old values do not come back with the section. When you want the others to keep reaching a section that
+merely does not apply right now, keep it attached and use `setValidationEnabled(false)` instead:
 
 - its errors are cleared and its fields leave `canSubmit`, `validating`, `hasFailedValidation` and `validationErrors`;
 - its `validate()` returns `true` without running;
