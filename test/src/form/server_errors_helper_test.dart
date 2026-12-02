@@ -1,6 +1,5 @@
-// The shortest app-side form of the mapping when the server sends codes: the
-// error enum carries the code, and a small helper of the app turns "these are
-// my errors" into the field's serverError callback.
+// A server that sends error codes, with the code kept on the error enum and a
+// generic helper that builds the field's `serverError` callback from a list.
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,9 +9,8 @@ abstract interface class ServerCoded {
   int? get code;
 }
 
-/// The helper an app writes once and uses in every form: it turns a list of
-/// the field's own errors into the field's `serverError` callback, matching
-/// them to the server's errors by code.
+/// Returns a `serverError` callback that answers with the error from [mine]
+/// whose code is the server error's code.
 E? Function(Object) claims<E extends ServerCoded>(List<E> mine) =>
     (error) => error is ValidationError
         ? mine.where((e) => e.code == error.code).firstOrNull

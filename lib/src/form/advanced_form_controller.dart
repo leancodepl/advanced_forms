@@ -211,7 +211,7 @@ class AdvancedFormController
   /// if (rest.isNotEmpty) showError(rest.first.message);
   /// ```
   @useResult
-  List<S> assignServerErrors<S extends Object>(Iterable<S> errors) {
+  List<E> assignServerErrors<E extends Object>(Iterable<E> errors) {
     if (isDisposed) {
       return errors.toList();
     }
@@ -220,9 +220,8 @@ class AdvancedFormController
     // the form as it was.
     final fields = _validatedFields().toList();
     // The first error each field claimed: the one it shows.
-    final shown =
-        Map<AdvancedFieldController<dynamic, dynamic>, Object>.identity();
-    final unclaimed = <S>[];
+    final Map<AdvancedFieldController<dynamic, dynamic>, Object> shown = {};
+    final unclaimed = <E>[];
     for (final error in errors) {
       var isClaimed = false;
       for (final field in fields) {
