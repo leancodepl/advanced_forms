@@ -67,6 +67,32 @@ void main() {
       expect(calls, 0);
     });
 
+    test('fires when addSubform attaches a section whose condition holds', () {
+      final section = SectionForm();
+      final form = AdvancedFormController();
+      var calls = 0;
+      form.onValuesChanged.addListener(() => calls++);
+
+      form.addSubform(section, enabled: () => true);
+
+      expect(form.value.subforms, contains(section));
+      expect(calls, 1);
+    });
+
+    test(
+        'fires when addSubform detaches an attached section whose condition '
+        'no longer holds', () {
+      final section = SectionForm();
+      final form = AdvancedFormController()..addSubform(section);
+      var calls = 0;
+      form.onValuesChanged.addListener(() => calls++);
+
+      form.addSubform(section, enabled: () => false);
+
+      expect(form.value.subforms, isNot(contains(section)));
+      expect(calls, 1);
+    });
+
     test(
         'fires once, not twice, when a field edit switches a conditional '
         'section on', () {

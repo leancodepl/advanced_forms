@@ -43,14 +43,21 @@ final class LiveAfterSubmit extends CustomValidationMode {
 }
 
 final class _Spy extends CustomValidationMode {
-  _Spy(this.seen);
+  _Spy(this.seen, {this.actions});
 
   final List<ValidationContext> seen;
+
+  /// What to answer per event; an event missing from it gets none. Null
+  /// answers sync to every event.
+  final Map<ValidationEvent, ValidationAction>? actions;
 
   @override
   ValidationAction decide(ValidationContext context) {
     seen.add(context);
-    return ValidationAction.sync;
+    final table = actions;
+    return table == null
+        ? ValidationAction.sync
+        : table[context.event] ?? ValidationAction.none;
   }
 }
 
@@ -286,5 +293,102 @@ void main() {
 
     expect(label(ValidationMode.onUnfocus), 'on leave');
     expect(label(const LiveAfterSubmit()), 'custom');
+  });
+
+  group('lastStatus', () {
+    late List<ValidationContext> seen;
+
+    void useSpy(Map<ValidationEvent, ValidationAction> actions) {
+      seen = [];
+      field.setValidationMode(_Spy(seen, actions: actions));
+    }
+
+    group('after a failed sync check', () {
+      setUp(() async {
+        validator.validationResult = TestError.malformed;
+        useSpy({ValidationEvent.valueChanged: ValidationAction.sync});
+        field.setValue(1);
+        await field.handleUnfocus();
+      });
+
+      test('is invalid', () {
+        expect(seen.last.lastStatus, FieldStatus.invalid);
+      });
+
+      test('is dropped by prefill()', () async {
+        field.prefill(2);
+        await field.handleUnfocus();
+
+        expect(seen.last.lastStatus, isNull);
+      });
+
+      test('is dropped by clearErrors()', () async {
+        field.clearErrors();
+        await field.handleUnfocus();
+
+        expect(seen.last.lastStatus, isNull);
+      });
+
+      test('is dropped by reset()', () {
+        field
+          ..reset()
+          ..setValue(3);
+
+        expect(seen.last.event, ValidationEvent.valueChanged);
+        expect(seen.last.lastStatus, isNull);
+      });
+    });
+
+    test('records an error pushed with setError()', () async {
+      useSpy({});
+      field
+        ..setValue(1)
+        ..setError(TestError.malformed);
+
+      await field.handleUnfocus();
+
+      expect(seen.last.lastStatus, FieldStatus.invalid);
+    });
+
+    test('records a sync check run on unfocus', () async {
+      validator.validationResult = TestError.malformed;
+      useSpy({ValidationEvent.unfocus: ValidationAction.sync});
+      field.setValue(1);
+
+      // The first unfocus runs the check; the second one shows its outcome.
+      for (var i = 0; i < 2; i++) {
+        await field.handleUnfocus();
+      }
+
+      expect(seen.last.lastStatus, FieldStatus.invalid);
+    });
+
+    test('records validate() passing on a field without async validation',
+        () async {
+      useSpy({});
+      field
+        ..setValue(1)
+        ..setError(TestError.malformed);
+
+      await field.validate();
+      await field.handleUnfocus();
+
+      expect(seen.last.lastStatus, FieldStatus.valid);
+    });
+
+    test('records a failed async round', () async {
+      seen = [];
+      final (field: asyncField, validated: _) = makeAsyncField(
+        mode: _Spy(seen, actions: const {}),
+        result: () => throw Exception('server down'),
+        onFailure: (_, __) async {},
+      );
+      addTearDown(asyncField.dispose);
+
+      await (asyncField..setValue(1)).validate();
+      await asyncField.handleUnfocus();
+
+      expect(seen.last.lastStatus, FieldStatus.failedValidation);
+    });
   });
 }
