@@ -10,6 +10,7 @@ field.reset();                      // back to initialValue; clears both errors,
                                     // the async verdict, and lastFailure; untouched
                                     // again. Works while read-only. Keeps readOnly
                                     // and validationMode — those are configuration.
+form.assignServerErrors(errors);    // a whole response: each field claims its own, the rest is returned
 form.markReadOnly();
 form.clearErrors();
 form.resetAll();
@@ -38,19 +39,44 @@ String translate(SignupError error) => switch (error) {
   RequiredError() => 'This field is required',
   ServerMessage(:final message) => message,
 };
-
-void applyServerErrors(Map<String, String> byFieldName) {
-  // whereType, not cast: cast throws later on a field whose E widened to Object.
-  final fields = value.allFields
-      .whereType<AdvancedFieldController<dynamic, SignupError>>();
-  for (final field in fields) {
-    final message = byFieldName[field.name];
-    field.setError(message == null ? null : ServerMessage(message));
-  }
-}
 ```
 
-Give every field a `name:` when the server addresses fields by name. That loop clears every field the server omitted. That is right after a passing `validate()`: no rule errors remain, and the server is the authority. While the validators' own codes may still be on the fields, write only the named fields — a blanket `setError(null)` erases rule errors too.
+## A whole response at once
+
+When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `serverError:`, and `form.assignServerErrors(errors)` sets them. It returns the errors no field claims; the analyzer warns when that result is dropped.
+
+```dart
+// Written once per backend. The parameter is an Object: pass a class of your
+// own and match on it.
+final class FieldError {
+  const FieldError(this.path, this.message);
+
+  final String path;
+  final String message;
+}
+
+SignupError? Function(Object) at(String path) => (error) => switch (error) {
+  FieldError(path: final errorPath, :final message) when errorPath == path =>
+    ServerMessage(message),
+  _ => null,
+};
+
+final email = AdvancedTextFieldController<SignupError>(
+  validator: filled(RequiredError()),
+  serverError: at('email'),
+);
+
+// After validate() and after the await:
+final rest = form.assignServerErrors(response.errors);
+if (rest.isNotEmpty) showFormError(rest.first.message);
+```
+
+- For error codes, keep the code on the error enum and write `claims([MyError.a, MyError.b])` the same way.
+- It reaches every field that `validate()` covers, subforms included. A detached subform, or one with validation off, claims nothing and its errors are returned in `rest`.
+- Nothing is cleared: a field that claims no error keeps its state. `validate()` at the start of the next submit is what clears.
+- A field may claim several errors: it shows the first, and the others are not returned. Several fields may claim the same error.
+- With dot shorthands in the function, write the error type on the controller (`AdvancedTextFieldController<SignupError>`).
+- For one or two server errors, `field.setError(...)` is shorter.
 
 ## Prefilling an edit form
 
