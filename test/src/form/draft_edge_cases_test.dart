@@ -1,0 +1,290 @@
+// The corners of saving and restoring a draft: types JSON does not give back,
+// read-only fields, forms that react to restored values.
+import 'dart:convert';
+
+import 'package:advanced_forms/advanced_forms.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class Money {
+  const Money(this.cents); // no ==, like many DTOs
+  final int cents;
+}
+
+AdvancedSingleSelectFieldController<String, String> country({
+  String? initialValue,
+}) =>
+    AdvancedSingleSelectFieldController<String, String>(
+      jsonKey: 'country',
+      initialValue: initialValue,
+      options: const [],
+    );
+
+class AddressForm extends AdvancedFormController {
+  AddressForm() {
+    registerFields([city, country]);
+    addRelation(country, (value) => value, (_) => city.prefill(''));
+  }
+
+  final city = AdvancedTextFieldController<String>(jsonKey: 'city');
+  final country = AdvancedTextFieldController<String>(jsonKey: 'country');
+}
+
+class ChainForm extends AdvancedFormController {
+  ChainForm() {
+    registerFields([a, b, c]);
+    addRelation(c, (value) => value, (_) => b.prefill(''));
+    addRelation(b, (value) => value, (_) => a.prefill(''));
+  }
+
+  final a = AdvancedTextFieldController<String>(jsonKey: 'a');
+  final b = AdvancedTextFieldController<String>(jsonKey: 'b');
+  final c = AdvancedTextFieldController<String>(jsonKey: 'c');
+}
+
+class Switched<F extends AdvancedFormController>
+    extends AdvancedFormController {
+  Switched(this.section) {
+    registerFields([toggle]);
+    addSubform(section, jsonKey: 'section', enabled: () => toggle.fieldValue);
+  }
+
+  final F section;
+  final toggle = AdvancedBooleanFieldController<String>(jsonKey: 'toggle');
+}
+
+void main() {
+  test('values kept around setOptions survive a resetting relation', () {
+    final form = LateCountryForm()
+      ..restore({'country': 'PL', 'city': 'Gdańsk'});
+    final before = form.toJson();
+    form.country.setOptions(const ['PL', 'DE']);
+    expect(form.city.fieldValue, '');
+    form.restore(before);
+    expect(form.toJson(), {'country': 'PL', 'city': 'Gdańsk'});
+  });
+
+  group('a field whose type JSON does not give back', () {
+    test('is refused when it is saved, whatever it holds', () {
+      final tags = AdvancedFieldController<List<String>, String>(
+        jsonKey: 'tags',
+        initialValue: const [],
+      );
+      final date = AdvancedFieldController<DateTime?, String>(
+        jsonKey: 'date',
+        initialValue: null,
+      );
+      expect(
+        tags.toJson,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('"tags"'), contains('List<String>')),
+          ),
+        ),
+      );
+      // Caught when autosave starts, not when the first date is picked.
+      final form = AdvancedFormController()..registerFields([date]);
+      expect(() => form.autosave((_) {}), throwsStateError);
+    });
+
+    test('comes back with toJson and fromJson', () {
+      AdvancedFieldController<List<String>, String> tags() =>
+          AdvancedFieldController<List<String>, String>(
+            jsonKey: 'tags',
+            initialValue: const [],
+            toJson: (tags) => tags,
+            fromJson: (json) => List<String>.from(json! as List),
+          );
+      final first = tags()..setValue(['x', 'y']);
+      final saved = jsonEncode(
+        (AdvancedFormController()..registerFields([first])).toJson(),
+      );
+      final second = tags();
+      AdvancedFormController()
+        ..registerFields([second])
+        ..restore(jsonDecode(saved));
+      expect(second.fieldValue, ['x', 'y']);
+    });
+
+    test('toJson and fromJson come as a pair', () {
+      expect(
+        () => AdvancedFieldController<DateTime?, String>(
+          initialValue: null,
+          toJson: (date) => date?.toIso8601String(),
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    test('a number that has no JSON is refused', () {
+      final rate = AdvancedFieldController<double, String>(
+        jsonKey: 'rate',
+        initialValue: double.nan,
+      );
+      final form = AdvancedFormController()..registerFields([rate]);
+      expect(form.toJson, throwsStateError);
+    });
+  });
+
+  group('a choice that waits for its options', () {
+    test('is selected even if the field was frozen meanwhile', () {
+      final field = country()
+        ..restore('PL')
+        ..markReadOnly()
+        ..setOptions(const ['PL', 'DE'])
+        ..unmarkReadOnly();
+      expect(field.fieldValue, 'PL');
+    });
+
+    test('is what toJson returns, also over a value the field had', () {
+      final field = country(initialValue: 'DE')..restore('PL');
+      expect(field.toJson(), 'PL');
+      field
+        ..setOptions(const [])
+        ..setOptions(const ['PL', 'DE']);
+      expect(field.fieldValue, 'PL');
+    });
+
+    test('survives a write the read-only field refused', () {
+      final field = country()
+        ..restore('PL')
+        ..markReadOnly()
+        ..prefill('DE')
+        ..unmarkReadOnly()
+        ..setOptions(const ['PL', 'DE']);
+      expect(field.fieldValue, 'PL');
+    });
+
+    test('is not taken by a field that is read-only when restored', () {
+      final field = country()
+        ..markReadOnly()
+        ..restore('PL')
+        ..unmarkReadOnly()
+        ..setOptions(const ['PL', 'DE']);
+      expect(field.fieldValue, isNull);
+    });
+
+    test('multi select: frozen meanwhile, and refused writes', () {
+      final field = AdvancedMultiSelectFieldController<String, String>(
+        jsonKey: 'markets',
+        initialValue: {},
+        options: const [],
+      )
+        ..restore(['PL'])
+        ..markReadOnly()
+        ..prefill({'DE'})
+        ..setOptions(const ['PL', 'DE']);
+      expect(field.fieldValue, {'PL'});
+    });
+  });
+
+  group('restore settles', () {
+    test('inside a section that is switched off', () {
+      final form = Switched(AddressForm())
+        ..restore({
+          'toggle': false,
+          'section': {'city': 'Waw', 'country': 'PL'},
+        });
+      expect(form.section.city.fieldValue, 'Waw');
+    });
+
+    test('through a chain of relations in a section the draft switches on', () {
+      final form = Switched(ChainForm())
+        ..restore({
+          'toggle': true,
+          'section': {'a': '1', 'b': '2', 'c': '3'},
+        });
+      expect(form.section.toJson(), {'a': '1', 'b': '2', 'c': '3'});
+    });
+
+    test('for another form restored from a listener of this one', () {
+      final inner = AddressForm();
+      final trigger = AdvancedTextFieldController<String>(jsonKey: 'trigger');
+      final outer = AdvancedFormController()..registerFields([trigger]);
+      outer.onValuesChanged.addListener(
+        () => inner.restore({'city': 'Waw', 'country': 'PL'}),
+      );
+      outer.restore({'trigger': 'go'});
+      expect(inner.city.fieldValue, 'Waw');
+    });
+
+    test('without reading a value twice, even one that has no ==', () {
+      var reads = 0;
+      final price = AdvancedFieldController<Money?, String>(
+        jsonKey: 'price',
+        initialValue: null,
+        toJson: (money) => money?.cents,
+        fromJson: (json) {
+          reads++;
+          return json == null ? null : Money(json as int);
+        },
+      );
+      var notified = 0;
+      price.addListener(() => notified++);
+      AdvancedFormController()
+        ..registerFields([
+          price,
+          AdvancedTextFieldController<String>(jsonKey: 'a'),
+        ])
+        ..restore({'price': 500, 'a': 'x'});
+      expect(price.fieldValue?.cents, 500);
+      expect(reads, 1);
+      expect(notified, 1);
+    });
+
+    test('a map that is not typed as JSON is read too', () {
+      final form = AddressForm()
+        ..restore(<Object?, Object?>{'city': 'Waw', 'country': 'PL'});
+      expect(form.country.fieldValue, 'PL');
+      expect(form.city.fieldValue, 'Waw');
+    });
+
+    test('a disposed form ignores it', () {
+      final form = AddressForm()..dispose();
+      expect(() => form.restore({'city': 'Waw'}), returnsNormally);
+    });
+  });
+
+  group('autosave', () {
+    test('a save that stops its own autosave does not break dispose', () {
+      final field = AdvancedTextFieldController<String>(jsonKey: 'a');
+      final form = AdvancedFormController()..registerFields([field]);
+      late VoidCallback stop;
+      stop = form.autosave((_) => stop(), debounce: const Duration(seconds: 1));
+      field.setValue('x');
+      form.dispose();
+      expect(form.isDisposed, isTrue);
+      expect(field.isDisposed, isTrue);
+    });
+
+    test('hears a reset of a section that is switched off', () {
+      final form = Switched(AddressForm())..toggle.setValue(true);
+      form.section.city.setValue('Waw');
+      form.toggle.setValue(false);
+      final writes = <Map<String, Object?>>[];
+      form
+        ..autosave(writes.add)
+        ..resetAll();
+
+      expect(writes.last['section'], {'city': '', 'country': ''});
+    });
+  });
+}
+
+// The documented way through a relation that resets a field when the waiting
+// choice is selected.
+class LateCountryForm extends AdvancedFormController {
+  LateCountryForm() {
+    registerFields([country, city]);
+    addRelation(country, (value) => value, (_) => city.reset());
+  }
+
+  final country = AdvancedSingleSelectFieldController<String, String>(
+    jsonKey: 'country',
+    initialValue: null,
+    options: const [],
+  );
+  final city = AdvancedTextFieldController<String>(jsonKey: 'city');
+}

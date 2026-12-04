@@ -19,6 +19,9 @@ class AdvancedTextFieldController<E extends Object>
     super.asyncValidation,
     super.focusNode,
     super.name,
+    super.jsonKey,
+    super.toJson,
+    super.fromJson,
   }) : textController = TextEditingController(text: initialValue) {
     textController.addListener(_onTextControllerChanged);
     addListener(_reconcile);

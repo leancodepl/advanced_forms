@@ -42,13 +42,28 @@ class AdvancedFieldController<T, E extends Object>
   /// Pass [focusNode] to bind a node you own; its lifecycle stays yours, so
   /// this field never disposes it. Without one the field makes and owns its
   /// own — see [AdvancedFieldController.focusNode].
+  ///
+  /// [jsonKey] is the key this field is saved under in the form's `toJson`.
+  /// [toJson] and [fromJson] are for a value that is not JSON already, such as
+  /// a `DateTime`: they back the methods of the same name on this field, which
+  /// the form's `toJson` and `restore` use.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,
     AsyncValidation<T, E>? asyncValidation,
     FocusNode? focusNode,
     this.name,
-  })  : _value = AdvancedFieldState<T, E>(value: initialValue),
+    this.jsonKey,
+    Object? Function(T value)? toJson,
+    T Function(Object? json)? fromJson,
+  })  : assert(
+          (toJson == null) == (fromJson == null),
+          'toJson and fromJson come as a pair: what one writes, the other '
+          'has to read.',
+        ),
+        _toJson = toJson,
+        _fromJson = fromJson,
+        _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
         _asyncValidation = asyncValidation,
@@ -60,6 +75,10 @@ class AdvancedFieldController<T, E extends Object>
   /// Not used for identity — fields are identified by reference.
   @override
   final String? name;
+
+  /// This field's key in the form's `toJson`. A field without one is not
+  /// saved, which is how a password stays out of a draft.
+  final String? jsonKey;
 
   @override
   final FocusNode? _suppliedFocusNode;
@@ -89,6 +108,8 @@ class AdvancedFieldController<T, E extends Object>
   // Internals with no public surface.
   final T _initialValue;
   final Validator<T, E> _validator;
+  final Object? Function(T value)? _toJson;
+  final T Function(Object? json)? _fromJson;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
   _ValidationRound<T, E>? _currentRound;
@@ -156,6 +177,64 @@ class AdvancedFieldController<T, E extends Object>
     _rounds.invalidate();
     _lastStatus = null;
     _clearTo(newValue);
+  }
+
+  /// The current value as JSON: the value itself, or what the `toJson` given
+  /// to the constructor makes of it.
+  ///
+  /// Throws a [StateError] when the field's type is not one that JSON gives
+  /// back, and no `toJson` was given: a `DateTime?`, an enum, but also a
+  /// `List<String>`, which comes back as a `List<dynamic>`. The type decides,
+  /// not the value, so the mistake shows before the first value is set.
+  Object? toJson() {
+    final toJson = _toJson;
+    if (toJson != null) {
+      return toJson(fieldValue);
+    }
+    if (!_takesJson) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" holds a $T, which does not come back '
+        'from JSON as it is. Give the field toJson and fromJson.',
+      );
+    }
+    return fieldValue;
+  }
+
+  // Whether what jsonDecode returns can be a value of this field.
+  bool get _takesJson =>
+      _fits<String, T>() ||
+      _fits<int, T>() ||
+      _fits<double, T>() ||
+      _fits<bool, T>() ||
+      _fits<List<dynamic>, T>() ||
+      _fits<Map<String, dynamic>, T>();
+
+  static bool _fits<J, V>() => <J>[] is List<V>;
+
+  /// Puts back a value that [toJson] produced, with [prefill]: nothing
+  /// validates and the field does not count as edited.
+  ///
+  /// JSON of another type than the value is skipped and the field keeps what
+  /// it has. With a `fromJson`, whatever it throws is thrown from here; the
+  /// form's `restore` catches it, so a draft older than the app cannot break
+  /// the form.
+  void restore(Object? json) {
+    final fromJson = _fromJson;
+    if (fromJson != null) {
+      prefill(fromJson(json));
+    } else if (!_prefillIfFits(json) && json is int) {
+      // JSON does not tell 3.0 from 3, so a whole number may come back as an
+      // int where the field holds a double.
+      _prefillIfFits(json.toDouble());
+    }
+  }
+
+  bool _prefillIfFits(Object? json) {
+    if (json is! T) {
+      return false;
+    }
+    prefill(json);
+    return true;
   }
 
   /// Called when focus moves away from the field. This is what

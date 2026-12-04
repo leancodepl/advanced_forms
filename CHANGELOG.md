@@ -1,3 +1,7 @@
+## Unreleased
+
+* New `form.toJson()`, `form.restore(json)` and `form.autosave(save)` save a form as a draft; fields opt in with `jsonKey`.
+
 ## 0.3.1
 
 * `resetAll()` now also resets a section that its `enabled:` condition has switched off.
