@@ -220,7 +220,7 @@ class AdvancedFormController
     // the form as it was.
     final fields = _validatedFields().toList();
     // The first error each field claimed: the one it shows.
-    final Map<AdvancedFieldController<dynamic, dynamic>, Object> shown = {};
+    final shown = <AdvancedFieldController<dynamic, Object?>, Object>{};
     final unclaimed = <E>[];
     for (final error in errors) {
       var isClaimed = false;
