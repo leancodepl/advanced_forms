@@ -11,7 +11,7 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
-    super.serverError,
+    super.mapServerErrors,
   })  : _options = List.unmodifiable(options),
         super(initialValue: Set.of(initialValue));
 

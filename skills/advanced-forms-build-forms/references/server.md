@@ -43,11 +43,11 @@ String translate(SignupError error) => switch (error) {
 
 ## A whole response at once
 
-When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `serverError:`, and `form.assignServerErrors(errors)` sets them. It returns the errors no field claims; the analyzer warns when that result is dropped.
+When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `mapServerErrors:`, and `form.assignServerErrors(errors)` sets them. It returns the errors no field claims; the analyzer warns when that result is dropped.
 
 ```dart
-// Written once per backend. The parameter is an Object: pass a class of your
-// own and match on it.
+// Written once per backend. The errors are Objects: pass a class of your own
+// and pick it out with whereType.
 final class FieldError {
   const FieldError(this.path, this.message);
 
@@ -55,15 +55,15 @@ final class FieldError {
   final String message;
 }
 
-SignupError? Function(Object) at(String path) => (error) => switch (error) {
-  FieldError(path: final errorPath, :final message) when errorPath == path =>
-    ServerMessage(message),
-  _ => null,
-};
+SignupError? Function(List<Object>) at(String path) => (errors) => errors
+    .whereType<FieldError>()
+    .where((error) => error.path == path)
+    .map((error) => ServerMessage(error.message))
+    .firstOrNull;
 
 final email = AdvancedTextFieldController<SignupError>(
   validator: filled(RequiredError()),
-  serverError: at('email'),
+  mapServerErrors: at('email'),
 );
 
 // After validate() and after the await:
@@ -74,7 +74,8 @@ if (rest.isNotEmpty) showFormError(rest.first.message);
 - For error codes, keep the code on the error enum and write `claims([MyError.a, MyError.b])` the same way.
 - It reaches every field that `validate()` covers, subforms included. A detached subform, or one with validation off, claims nothing and its errors are returned in `rest`.
 - Nothing is cleared: a field that claims no error keeps its state. `validate()` at the start of the next submit is what clears.
-- A field may claim several errors: it shows the first, and the others are not returned. Several fields may claim the same error.
+- The function is asked about each error alone (a list of one): an error it answers to is the field's own and is not returned. Then it is asked about all of the field's errors together, and the field shows what it returns. To show all of them, make the field's error a list.
+- Several fields may claim the same error.
 - With dot shorthands in the function, write the error type on the controller (`AdvancedTextFieldController<SignupError>`).
 - For one or two server errors, `field.setError(...)` is shorter.
 

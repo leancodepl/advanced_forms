@@ -2,13 +2,13 @@
 
 ## Controllers
 
-Shared constructor arguments: `validator`, `asyncValidation`, `focusNode`, `name`, `serverError`.
+Shared constructor arguments: `validator`, `asyncValidation`, `focusNode`, `name`, `mapServerErrors`.
 
 Also on every controller: `reset`, `prefill`, `markReadOnly` / `unmarkReadOnly`, `setError`, `clearErrors`, `setValidationMode`, `validate`, `subscribeToFields`, `revalidateSync`, `focus`, `handleUnfocus`, `getValueSetter`. Getters: `fieldValue`, `error`, `name`, `lastFailure`, `isDisposed`.
 
 `getValueSetter()` returns `ValueSetter<T>?`, `null` while read-only, so a widget with a nullable `onChanged` disables itself.
 
-`name` is a `String?`. It labels the field in package error reports and on the `FocusNode`, and it keys error summaries. `serverError` says which errors of a server response are this field's — [server](server.md).
+`name` is a `String?`. It labels the field in package error reports and on the `FocusNode`, and it keys error summaries. `mapServerErrors` says which errors of a server response are this field's — [server](server.md).
 
 `focusNode` exists on every controller. Omit it and the field creates and owns the node. Pass `focusNode:` to keep one you own; the field never disposes that one. `focus()` moves focus only when some widget binds `field.focusNode` — a `TextField`, or a `Focus` / `FocusableActionDetector` around a slider, chip group, or dropdown. With nothing bound, `focus()` is a no-op, which is why "focus the first invalid field" seems to do nothing on non-text fields. Widget patterns: [binding](binding.md).
 

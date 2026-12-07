@@ -1,5 +1,5 @@
 // A server that sends error codes: each field says which codes are its own
-// with `serverError:`, and `form.assignServerErrors()` sets them.
+// with `mapServerErrors:`, and `form.assignServerErrors()` sets them.
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +20,15 @@ enum ProviderError {
   locationLongitudeIsOutOfRange,
 }
 
+/// Returns a `mapServerErrors` callback that answers with the error from
+/// [mine] for the first server error whose code is a key of [mine].
+ProviderError? Function(List<Object>) byCode(Map<int, ProviderError> mine) =>
+    (errors) => errors
+        .whereType<ValidationError>()
+        .map((error) => mine[error.code])
+        .nonNulls
+        .firstOrNull;
+
 /// A form with a dozen server codes. Each field says which server errors are
 /// its own, next to its validator. The code that submits the form no longer
 /// knows the fields.
@@ -30,70 +39,63 @@ class ProviderForm extends AdvancedFormController {
 
   final name = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.nameIsNullOrEmpty),
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.nameIsNullOrEmpty) =>
-        ProviderError.nameIsNullOrEmpty,
-      ValidationError(code: Codes.nameIsTooLong) => ProviderError.nameIsTooLong,
-      _ => null,
-    },
+    // Written in place, without the helper.
+    mapServerErrors: (errors) => errors
+        .map(
+          (error) => switch (error) {
+            ValidationError(code: Codes.nameIsNullOrEmpty) =>
+              ProviderError.nameIsNullOrEmpty,
+            ValidationError(code: Codes.nameIsTooLong) =>
+              ProviderError.nameIsTooLong,
+            _ => null,
+          },
+        )
+        .nonNulls
+        .firstOrNull,
   );
   final description = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.descriptionIsNullOrEmpty),
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.descriptionIsNullOrEmpty) =>
-        ProviderError.descriptionIsNullOrEmpty,
-      ValidationError(code: Codes.descriptionIsTooLong) =>
-        ProviderError.descriptionIsTooLong,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.descriptionIsNullOrEmpty: ProviderError.descriptionIsNullOrEmpty,
+      Codes.descriptionIsTooLong: ProviderError.descriptionIsTooLong,
+    }),
   );
   final address = AdvancedTextFieldController<ProviderError>(
     validator: filled(ProviderError.addressIsNullOrEmpty),
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.addressIsNullOrEmpty) =>
-        ProviderError.addressIsNullOrEmpty,
-      ValidationError(code: Codes.addressIsTooLong) =>
-        ProviderError.addressIsTooLong,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.addressIsNullOrEmpty: ProviderError.addressIsNullOrEmpty,
+      Codes.addressIsTooLong: ProviderError.addressIsTooLong,
+    }),
   );
   // One UI field, three server codes about two server properties.
   final location = AdvancedFieldController<(double, double)?, ProviderError>(
     initialValue: null,
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.locationIsNull) =>
-        ProviderError.locationIsNull,
-      ValidationError(code: Codes.locationLatitudeIsOutOfRange) =>
-        ProviderError.locationLatitudeIsOutOfRange,
-      ValidationError(code: Codes.locationLongitudeIsOutOfRange) =>
-        ProviderError.locationLongitudeIsOutOfRange,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.locationIsNull: ProviderError.locationIsNull,
+      Codes.locationLatitudeIsOutOfRange:
+          ProviderError.locationLatitudeIsOutOfRange,
+      Codes.locationLongitudeIsOutOfRange:
+          ProviderError.locationLongitudeIsOutOfRange,
+    }),
   );
   final type = AdvancedSingleSelectFieldController<String, ProviderError>(
     initialValue: 'barber',
     options: const ['barber', 'spa'],
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.typeIsNullOrInvalid) =>
-        ProviderError.typeIsNullOrInvalid,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.typeIsNullOrInvalid: ProviderError.typeIsNullOrInvalid,
+    }),
   );
   final cover = AdvancedFieldController<Uri?, ProviderError>(
     initialValue: null,
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.coverPhotoIsInvalid) =>
-        ProviderError.coverPhotoIsInvalid,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.coverPhotoIsInvalid: ProviderError.coverPhotoIsInvalid,
+    }),
   );
   final thumb = AdvancedFieldController<Uri?, ProviderError>(
     initialValue: null,
-    serverError: (e) => switch (e) {
-      ValidationError(code: Codes.thumbnailIsInvalid) =>
-        ProviderError.thumbnailIsInvalid,
-      _ => null,
-    },
+    mapServerErrors: byCode({
+      Codes.thumbnailIsInvalid: ProviderError.thumbnailIsInvalid,
+    }),
   );
 }
 
@@ -129,7 +131,7 @@ void main() {
     expect(form.name.error, isNull);
   });
 
-  test('a field claims every error it answers to and shows the first', () {
+  test('a field claims every error it answers to', () {
     final form = ProviderForm();
     final unclaimed = form.assignServerErrors(const [
       ValidationError(Codes.nameIsNullOrEmpty, 'Empty', 'Name'),
@@ -137,6 +139,30 @@ void main() {
     ]);
     expect(form.name.error, ProviderError.nameIsNullOrEmpty);
     expect(unclaimed, isEmpty);
+  });
+
+  test('a field is asked about each error alone, then about its own together',
+      () {
+    final asked = <List<Object>>[];
+    final name = AdvancedTextFieldController<String>(
+      mapServerErrors: (errors) {
+        asked.add(errors);
+        final mine = errors.whereType<String>().toList();
+        return mine.isEmpty ? null : mine.join(' and ');
+      },
+    );
+    final form = AdvancedFormController()..registerFields([name]);
+
+    final unclaimed = form.assignServerErrors(<Object>['empty', 42, 'long']);
+
+    expect(asked, [
+      ['empty'],
+      [42],
+      ['long'],
+      ['empty', 'long'],
+    ]);
+    expect(name.error, 'empty and long');
+    expect(unclaimed, [42]);
   });
 
   test('nothing is cleared: a field that claims nothing keeps its state', () {
@@ -151,10 +177,11 @@ void main() {
 
   test('a callback that throws leaves the form as it was', () {
     final good = AdvancedTextFieldController<String>(
-      serverError: (e) => e == 'good' ? 'taken' : null,
+      mapServerErrors: (errors) => errors.contains('good') ? 'taken' : null,
     );
     final bad = AdvancedTextFieldController<String>(
-      serverError: (e) => (e as String) == 'x' ? 'never' : null,
+      mapServerErrors: (errors) =>
+          (errors.first as String) == 'x' ? 'never' : null,
     );
     final form = AdvancedFormController()..registerFields([good, bad]);
     expect(
@@ -162,6 +189,23 @@ void main() {
       throwsA(anything),
     );
     expect(good.error, isNull);
+  });
+
+  test('so does one that throws when asked about its errors together', () {
+    final good = AdvancedTextFieldController<String>(
+      mapServerErrors: (errors) => errors.contains('good') ? 'taken' : null,
+    );
+    final bad = AdvancedTextFieldController<String>(
+      mapServerErrors: (errors) =>
+          errors.length > 1 ? throw StateError('two') : 'one',
+    );
+    final form = AdvancedFormController()..registerFields([good, bad]);
+    expect(
+      () => form.assignServerErrors(<Object>['good', 'other']),
+      throwsStateError,
+    );
+    expect(good.error, isNull);
+    expect(bad.error, isNull);
   });
 
   test('a disposed form takes nothing', () {

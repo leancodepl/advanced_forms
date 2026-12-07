@@ -12,7 +12,7 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
-    super.serverError,
+    super.mapServerErrors,
   }) : _options = List.unmodifiable(options);
 
   List<V> _options;

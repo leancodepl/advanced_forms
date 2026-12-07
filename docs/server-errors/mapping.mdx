@@ -19,7 +19,7 @@ Instead, each field says which errors are its own, and one call on the form sets
 ```dart
 final name = AdvancedTextFieldController<ProviderError>(
   validator: filled(ProviderError.nameEmpty),
-  serverError: claims([ProviderError.nameEmpty, ProviderError.nameTooLong]),
+  mapServerErrors: claims([ProviderError.nameEmpty, ProviderError.nameTooLong]),
 );
 ```
 
@@ -36,19 +36,27 @@ Future<void> submit() async {
 }
 ```
 
-`assignServerErrors` takes any iterable. It asks every field in the tree about every error, subforms included, and
-returns the errors no field claims, typed as you passed them. Those are about the form as a whole (a limit reached, a
+`assignServerErrors` takes any iterable. It asks every field in the tree, subforms included, and returns the errors no
+field claims, typed as you passed them. Those are about the form as a whole (a limit reached, a
 rule thrown from the handler), or they are errors you forgot to give to a field. Show them next to the submit button
 or in a snackbar. The analyzer warns when the result is not used.
 
-## `serverError` is a function
+## `mapServerErrors` is a function
 
-`serverError` gets one error of the response and returns the error this field should show, or `null` when that one is
-not about this field. The package does not know your backend, so the parameter is an `Object`: whatever you passed to
+`mapServerErrors` gets errors of the response and returns the one error this field should show, or `null` when none of
+them is about this field. The package does not know your backend, so the errors are `Object`s: whatever you passed to
 `assignServerErrors`. `claims` above is not part of the package. It is a few lines you write once for your backend.
 
-Because the parameter is an `Object`, a mismatch is silent: pass a list of something the functions do not match, and
-no field claims anything. That is one more reason to do something visible with what is returned.
+A field is asked twice:
+
+1. About each error alone, in a list of one. An error the field answers to is its own, and is not returned.
+2. About all of its own errors together. What it answers then is what it shows.
+
+So the function decides what happens when the server sends several errors for one field: show the most important one,
+or [all of them](#a-field-that-shows-all-of-its-errors).
+
+Because the errors are `Object`s, a mismatch is silent: pass a list of something the functions do not match, and no
+field claims anything. That is one more reason to do something visible with what is returned.
 
 ### Error codes
 
@@ -70,11 +78,15 @@ enum ProviderError implements HasServerCode {
 }
 
 // Once per app.
-E? Function(Object) claims<E extends HasServerCode>(List<E> mine) =>
-    (error) => error is ValidationError
-        ? mine.where((mine) => mine.code == error.code).firstOrNull
-        : null;
+E? Function(List<Object>) claims<E extends HasServerCode>(List<E> mine) {
+  return (errors) {
+    final codes = errors.whereType<ValidationError>().map((error) => error.code);
+    return mine.where((mine) => codes.contains(mine.code)).firstOrNull;
+  };
+}
 ```
+
+When the server sends several of a field's errors, the field shows the one it lists first.
 
 Codes usually belong to one command, and the same number means something else in another. A form that two commands
 use should wrap each command's errors in a class of its own, such as `errors.map(CreateProviderError.new)`, and match
@@ -94,20 +106,38 @@ final class FieldError {
   final ServerMessage message;
 }
 
-FormError? Function(Object) at(String path) => (error) => switch (error) {
-  FieldError(path: final errorPath, :final message) when errorPath == path =>
-    ServerFormError(message),
-  _ => null,
-};
+FormError? Function(List<Object>) at(String path) => (errors) => errors
+    .whereType<FieldError>()
+    .where((error) => error.path == path)
+    .map((error) => ServerFormError(error.message))
+    .firstOrNull;
 
 final email = AdvancedTextFieldController<FormError>(
   validator: filled(const LocalFormError(LocalError.empty)),
-  serverError: at('traits.email'),
+  mapServerErrors: at('traits.email'),
 );
 ```
 
-A class of your own keeps the pattern short and typed. A record or a `MapEntry` works too, but then every part of the
-pattern needs its type written out, because nothing else tells Dart what is inside an `Object`.
+A class of your own is what `whereType` picks out of the `Object`s. A record or a `MapEntry` works too, but then its
+type has to be written out in full.
+
+### A field that shows all of its errors
+
+Make the field's error a list, and return every message that is about the field:
+
+```dart
+final password = AdvancedTextFieldController<List<ServerMessage>>(
+  mapServerErrors: (errors) {
+    final messages = [
+      for (final error in errors.whereType<FieldError>())
+        if (error.path == 'password') error.message,
+    ];
+    return messages.isEmpty ? null : messages;
+  },
+);
+```
+
+With "too short" and "needs a digit" in one response, `password.error` holds both.
 
 ### Without a helper
 
@@ -116,11 +146,14 @@ For a single form the function can be written in place:
 ```dart
 final name = AdvancedTextFieldController<ProviderError>(
   validator: filled(ProviderError.nameEmpty),
-  serverError: (error) => switch (error) {
-    ValidationError(code: Codes.nameIsNullOrEmpty) => ProviderError.nameEmpty,
-    ValidationError(code: Codes.nameIsTooLong) => ProviderError.nameTooLong,
-    _ => null,
-  },
+  mapServerErrors: (errors) => errors
+      .map((error) => switch (error) {
+        ValidationError(code: Codes.nameIsNullOrEmpty) => ProviderError.nameEmpty,
+        ValidationError(code: Codes.nameIsTooLong) => ProviderError.nameTooLong,
+        _ => null,
+      })
+      .nonNulls
+      .firstOrNull,
 );
 ```
 
@@ -136,12 +169,12 @@ function nor for a generic helper such as `claims([.nameEmpty])`.
   `assignServerErrors` after `validate()` and after the `await`, as with
   [`setError`](./index.mdx#how-seterror-behaves).
 - **Several fields may claim the same error.** A rule about a date range can mark both dates.
-- **A field may claim several errors.** It shows the first, and the others are not returned: its field is already
-  marked, and the server reports them again on the next submit if they still apply. For a field that lists its errors,
-  group the response by field before the call.
+- **A field may claim several errors.** None of them is returned, and the field's function gets them together and
+  decides what to show.
 - **Only fields that `validate()` covers are asked.** A detached subform, or one with validation switched off, claims
   nothing, and its errors are returned with the rest.
-- **A function that throws leaves the form as it was.** Errors are set only after every field has answered.
+- **A function that throws leaves the form as it was.** Errors are set only after every field has answered both
+  times.
 - **Ask the form the user is looking at.** A field on an earlier wizard step, or a read-only one, takes its error like
   any other, and the user cannot edit it there. When one submit covers two forms, ask the one on screen and show the
   rest as a general error.

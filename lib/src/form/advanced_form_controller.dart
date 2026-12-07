@@ -195,9 +195,10 @@ class AdvancedFormController
   /// returns the ones no field claims, for a message about the form as a
   /// whole.
   ///
-  /// Every field in the tree is asked about every error, through the
-  /// `serverError` callback it was created with. A field claims every error it
-  /// answers to and shows the first of them, set as with
+  /// Every field in the tree is asked through the `mapServerErrors` callback
+  /// it was created with, first about each error alone: an error the field
+  /// answers to is its own. Then it is asked about all of its own errors
+  /// together, and what it answers is set as with
   /// [AdvancedFieldController.setError]. Several fields may claim the same
   /// error.
   ///
@@ -219,15 +220,14 @@ class AdvancedFormController
     // Collected first and set afterwards, so a callback that throws leaves
     // the form as it was.
     final fields = _validatedFields().toList();
-    // The first error each field claimed: the one it shows.
-    final shown = <AdvancedFieldController<dynamic, Object?>, Object>{};
+    // The errors each field claimed, in the order they came.
+    final claimed = <AdvancedFieldController<dynamic, Object?>, List<Object>>{};
     final unclaimed = <E>[];
     for (final error in errors) {
       var isClaimed = false;
       for (final field in fields) {
-        final Object? answer = field.serverErrorFor(error);
-        if (answer != null) {
-          shown.putIfAbsent(field, () => answer);
+        if (field.serverErrorFor([error]) != null) {
+          (claimed[field] ??= []).add(error);
           isClaimed = true;
         }
       }
@@ -235,8 +235,15 @@ class AdvancedFormController
         unclaimed.add(error);
       }
     }
+    // What each field shows for all of its errors together.
+    final shown = {
+      for (final MapEntry(key: field, value: own) in claimed.entries)
+        field: field.serverErrorFor(own),
+    };
     for (final MapEntry(key: field, value: error) in shown.entries) {
-      field.setError(error);
+      if (error != null) {
+        field.setError(error);
+      }
     }
     return unclaimed;
   }

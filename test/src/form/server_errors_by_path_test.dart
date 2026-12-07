@@ -9,49 +9,52 @@ class FieldMessage {
   final String message;
 }
 
+/// Returns a `mapServerErrors` callback that answers with the message of the
+/// first server error at [path].
+String? Function(List<Object>) at(String path) => (errors) => errors
+    .whereType<FieldMessage>()
+    .where((error) => error.path == path)
+    .map((error) => error.message)
+    .firstOrNull;
+
 class AddressForm extends AdvancedFormController {
   AddressForm() {
     registerFields([street, city]);
   }
 
   final street = AdvancedTextFieldController<String>(
-    serverError: (e) => switch (e) {
-      FieldMessage(path: 'address.street', :final message) => message,
-      _ => null,
-    },
+    mapServerErrors: at('address.street'),
   );
   final city = AdvancedTextFieldController<String>(
-    serverError: (e) => switch (e) {
-      FieldMessage(path: 'address.city', :final message) => message,
-      _ => null,
-    },
+    mapServerErrors: at('address.city'),
   );
 }
 
 class CheckoutForm extends AdvancedFormController {
   CheckoutForm() {
-    registerFields([email, start, end]);
+    registerFields([email, password, start, end]);
     addSubform(address);
   }
 
   final email = AdvancedTextFieldController<String>(
-    serverError: (e) => switch (e) {
-      FieldMessage(path: 'email', :final message) => message,
-      _ => null,
+    mapServerErrors: at('email'),
+  );
+  // Shows every rule the password breaks, so its error is a list.
+  final password = AdvancedTextFieldController<List<String>>(
+    mapServerErrors: (errors) {
+      final messages = [
+        for (final error in errors.whereType<FieldMessage>())
+          if (error.path == 'password') error.message,
+      ];
+      return messages.isEmpty ? null : messages;
     },
   );
   // A cross-field rule: the server reports it once, both fields show it.
   final start = AdvancedTextFieldController<String>(
-    serverError: (e) => switch (e) {
-      FieldMessage(path: 'dateRange', :final message) => message,
-      _ => null,
-    },
+    mapServerErrors: at('dateRange'),
   );
   final end = AdvancedTextFieldController<String>(
-    serverError: (e) => switch (e) {
-      FieldMessage(path: 'dateRange', :final message) => message,
-      _ => null,
-    },
+    mapServerErrors: at('dateRange'),
   );
   final address = AddressForm();
 }
@@ -74,6 +77,21 @@ void main() {
     expect(form.start.error, 'End is before start');
     expect(form.end.error, 'End is before start');
     expect(unclaimed.map((e) => e.path), ['captcha']);
+  });
+
+  test('a field can show all of its errors at once', () {
+    final form = CheckoutForm();
+    final unclaimed = form.assignServerErrors(
+      const [
+        FieldMessage('password', 'Too short'),
+        FieldMessage('email', 'Already registered'),
+        FieldMessage('password', 'Needs a digit'),
+      ],
+    );
+
+    expect(form.password.error, ['Too short', 'Needs a digit']);
+    expect(form.email.error, 'Already registered');
+    expect(unclaimed, isEmpty);
   });
 
   test('a subtree with validation switched off is not asked', () {

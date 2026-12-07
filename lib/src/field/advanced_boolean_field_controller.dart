@@ -10,6 +10,6 @@ class AdvancedBooleanFieldController<E extends Object>
     super.asyncValidation,
     super.focusNode,
     super.name,
-    super.serverError,
+    super.mapServerErrors,
   });
 }
