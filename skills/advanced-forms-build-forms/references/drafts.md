@@ -13,26 +13,49 @@ form.autosave(writeDraft, debounce: const Duration(milliseconds: 300));
 ```
 
 - **What is saved:** fields with a `jsonKey`, and subforms added with one, as nested maps. `name` plays no part. Keys are unique within one form; `toJson()` throws on a duplicate. A section added with `enabled:` is saved on or off; one taken out with `removeSubform` is not.
-- **`restore(json)`** takes whatever `jsonDecode` returned. It writes with `prefill`: no validation, no errors, fields stay untouched, read-only fields are skipped. Unknown keys, missing keys, wrong types, vanished options and a throwing `fromJson` are skipped; in a debug build the throw goes to `FlutterError.reportError`, so a `testWidgets` test that causes one on purpose calls `tester.takeException()`. Wrap only `jsonDecode` itself in a `try` for `FormatException`.
+- **`restore(json)`** takes whatever `jsonDecode` returned. It writes with `prefill`: no validation, no errors, fields stay untouched, read-only fields are skipped. Unknown keys, missing keys, wrong types, vanished options and a codec that throws are skipped; in a debug build the throw goes to `FlutterError.reportError`, so a `testWidgets` test that causes one on purpose calls `tester.takeException()`. Wrap only `jsonDecode` itself in a `try` for `FormatException`.
 - **`autosave(save)`** calls `save(form.toJson())` when a value changes or a subform is added or removed. With a `debounce`, a waiting write is made at once when the app leaves the foreground and on `dispose()`. The returned function stops it and drops a waiting write.
 - **Deleting the draft:** call the stop function first, then delete. Otherwise the waiting write, or the one on `dispose()`, puts it back. For "start over": stop, `form.resetAll()`, start `autosave` again, then delete.
 - **State outside the form** (a wizard step): save it next to the form's JSON, `{'step': step, 'form': json}`, and write when it changes; `autosave` only watches the form.
 
 ## Values that are not JSON
 
-`String`, `num`, `bool` are saved as they are. Anything else needs both functions, including a typed list:
+`String`, `num`, `bool` are saved as they are. Anything else needs a `jsonCodec`, a `Codec<T, Object?>` from `dart:convert`, including a typed list (its decoder returns `List<String>.from(json! as List)`). Write the codec once per type:
 
 ```dart
 AdvancedFieldController<DateTime?, MyError>(
   jsonKey: 'birthDate',
   initialValue: null,
-  toJson: (date) => date?.toIso8601String(),
-  fromJson: (json) => json == null ? null : DateTime.parse(json as String),
+  jsonCodec: const DateCodec(),
 );
-// List<String>: fromJson: (json) => List<String>.from(json! as List)
+
+class DateCodec extends Codec<DateTime?, Object?> {
+  const DateCodec();
+
+  @override
+  Converter<DateTime?, Object?> get encoder => const _DateEncoder();
+
+  @override
+  Converter<Object?, DateTime?> get decoder => const _DateDecoder();
+}
+
+class _DateEncoder extends Converter<DateTime?, Object?> {
+  const _DateEncoder();
+
+  @override
+  Object? convert(DateTime? input) => input?.toIso8601String();
+}
+
+class _DateDecoder extends Converter<Object?, DateTime?> {
+  const _DateDecoder();
+
+  @override
+  DateTime? convert(Object? input) =>
+      input == null ? null : DateTime.parse(input as String);
+}
 ```
 
-A field class of your own overrides `Object? toJson()` and `void restore(Object? json)` instead; `restore` ends in `prefill` and must forward `super.jsonKey` in its constructor. `restore` and `fromJson` may run more than once, so no side effects.
+A field class of your own overrides `Object? toJson()` and `void restore(Object? json)` instead; `restore` ends in `prefill` and must forward `super.jsonKey` in its constructor. `restore` and the codec may run more than once, so no side effects.
 
 Selects take only `toJson: (option) => option.id`; an enum is saved by name without it. `restore` looks the saved option up in `options`. While `options` is empty the choice waits for the first `setOptions` that brings a list, and stays in `toJson()` meanwhile. If a relation resets another field when that choice is selected, keep the values around the call: `final before = form.toJson(); field.setOptions(list); form.restore(before);`.
 

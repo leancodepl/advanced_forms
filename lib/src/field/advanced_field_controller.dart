@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:advanced_forms/src/field/advanced_field_state.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
@@ -44,9 +45,8 @@ class AdvancedFieldController<T, E extends Object>
   /// own — see [AdvancedFieldController.focusNode].
   ///
   /// [jsonKey] is the key this field is saved under in the form's `toJson`.
-  /// [toJson] and [fromJson] are for a value that is not JSON already, such as
-  /// a `DateTime`: they back the methods of the same name on this field, which
-  /// the form's `toJson` and `restore` use.
+  /// [jsonCodec] is for a value that is not JSON already, such as a
+  /// `DateTime`: [toJson] encodes the value with it and [restore] decodes.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,
@@ -54,15 +54,8 @@ class AdvancedFieldController<T, E extends Object>
     FocusNode? focusNode,
     this.name,
     this.jsonKey,
-    Object? Function(T value)? toJson,
-    T Function(Object? json)? fromJson,
-  })  : assert(
-          (toJson == null) == (fromJson == null),
-          'toJson and fromJson come as a pair: what one writes, the other '
-          'has to read.',
-        ),
-        _toJson = toJson,
-        _fromJson = fromJson,
+    Codec<T, Object?>? jsonCodec,
+  })  : _jsonCodec = jsonCodec,
         _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
@@ -108,8 +101,7 @@ class AdvancedFieldController<T, E extends Object>
   // Internals with no public surface.
   final T _initialValue;
   final Validator<T, E> _validator;
-  final Object? Function(T value)? _toJson;
-  final T Function(Object? json)? _fromJson;
+  final Codec<T, Object?>? _jsonCodec;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
   _ValidationRound<T, E>? _currentRound;
@@ -179,22 +171,22 @@ class AdvancedFieldController<T, E extends Object>
     _clearTo(newValue);
   }
 
-  /// The current value as JSON: the value itself, or what the `toJson` given
-  /// to the constructor makes of it.
+  /// The current value as JSON: the value itself, or what the `jsonCodec`
+  /// given to the constructor encodes it to.
   ///
   /// Throws a [StateError] when the field's type is not one that JSON gives
-  /// back, and no `toJson` was given: a `DateTime?`, an enum, but also a
+  /// back, and no codec was given: a `DateTime?`, an enum, but also a
   /// `List<String>`, which comes back as a `List<dynamic>`. The type decides,
   /// not the value, so the mistake shows before the first value is set.
   Object? toJson() {
-    final toJson = _toJson;
-    if (toJson != null) {
-      return toJson(fieldValue);
+    final codec = _jsonCodec;
+    if (codec != null) {
+      return codec.encode(fieldValue);
     }
     if (!_takesJson) {
       throw StateError(
         'Field "${jsonKey ?? name ?? '<unnamed>'}" holds a $T, which does not come back '
-        'from JSON as it is. Give the field toJson and fromJson.',
+        'from JSON as it is. Give the field a jsonCodec.',
       );
     }
     return fieldValue;
@@ -215,13 +207,13 @@ class AdvancedFieldController<T, E extends Object>
   /// validates and the field does not count as edited.
   ///
   /// JSON of another type than the value is skipped and the field keeps what
-  /// it has. With a `fromJson`, whatever it throws is thrown from here; the
-  /// form's `restore` catches it, so a draft older than the app cannot break
-  /// the form.
+  /// it has. With a `jsonCodec`, whatever its decoder throws is thrown from
+  /// here; the form's `restore` catches it, so a draft older than the app
+  /// cannot break the form.
   void restore(Object? json) {
-    final fromJson = _fromJson;
-    if (fromJson != null) {
-      prefill(fromJson(json));
+    final codec = _jsonCodec;
+    if (codec != null) {
+      prefill(codec.decode(json));
     } else if (!_prefillIfFits(json) && json is int) {
       // JSON does not tell 3.0 from 3, so a whole number may come back as an
       // int where the field holds a double.

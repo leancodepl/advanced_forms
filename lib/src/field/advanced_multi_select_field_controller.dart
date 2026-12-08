@@ -7,8 +7,8 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   /// Creates a new [AdvancedMultiSelectFieldController].
   ///
   /// [toJson] turns one option into JSON for saving, such as its id. Without
-  /// it an enum is saved by name and anything else as it is. No `fromJson` is
-  /// needed: [restore] looks the saved options up in [options].
+  /// it an enum is saved by name and anything else as it is. Nothing has to
+  /// turn it back: [restore] looks the saved options up in [options].
   AdvancedMultiSelectFieldController({
     required Set<V> initialValue,
     super.validator,

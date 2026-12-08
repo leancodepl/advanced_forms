@@ -9,6 +9,32 @@ enum AccountType { personal, company }
 
 enum Interest { sport, music, travel }
 
+// A codec as an app writes it: one class and its two converters.
+class DateCodec extends Codec<DateTime?, Object?> {
+  const DateCodec();
+
+  @override
+  Converter<DateTime?, Object?> get encoder => const _DateEncoder();
+
+  @override
+  Converter<Object?, DateTime?> get decoder => const _DateDecoder();
+}
+
+class _DateEncoder extends Converter<DateTime?, Object?> {
+  const _DateEncoder();
+
+  @override
+  Object? convert(DateTime? input) => input?.toIso8601String();
+}
+
+class _DateDecoder extends Converter<Object?, DateTime?> {
+  const _DateDecoder();
+
+  @override
+  DateTime? convert(Object? input) =>
+      input == null ? null : DateTime.parse(input as String);
+}
+
 class CompanyForm extends AdvancedFormController {
   CompanyForm() {
     registerFields([companyName, taxId]);
@@ -33,8 +59,7 @@ class ProfileForm extends AdvancedFormController {
   final birthDate = AdvancedFieldController<DateTime?, String>(
     jsonKey: 'birthDate',
     initialValue: null,
-    toJson: (date) => date?.toIso8601String(),
-    fromJson: (json) => json == null ? null : DateTime.parse(json as String),
+    jsonCodec: const DateCodec(),
   );
   final interests = AdvancedMultiSelectFieldController<Interest, String>(
     jsonKey: 'interests',
@@ -223,7 +248,7 @@ void main() {
           'removedField': 'x',
           'profile': {
             'firstName': 'Jan',
-            'birthDate': 'not a date', // fromJson throws
+            'birthDate': 'not a date', // the codec throws
             'interests': ['music', 'chess'],
           },
           'company': 'not a map',
@@ -237,7 +262,7 @@ void main() {
       expect(form.profile.interests.fieldValue, {Interest.music});
       // Nothing was attached that the draft did not ask for.
       expect(form.value.subforms, isNot(contains(form.company)));
-      // What fromJson threw is reported in debug, once.
+      // What the codec threw is reported in debug, once.
       expect(reported.single, isFormatException);
     });
 

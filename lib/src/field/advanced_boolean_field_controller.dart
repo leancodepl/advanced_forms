@@ -11,7 +11,6 @@ class AdvancedBooleanFieldController<E extends Object>
     super.focusNode,
     super.name,
     super.jsonKey,
-    super.toJson,
-    super.fromJson,
+    super.jsonCodec,
   });
 }

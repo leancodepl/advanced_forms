@@ -141,7 +141,7 @@ class AdvancedFormController
   /// things; the package stores nothing. [restore] reads it back.
   ///
   /// Throws a [StateError] when two children of one form share a key, or a
-  /// field with a key holds a value that is not JSON and has no `toJson`.
+  /// field with a key holds a value that is not JSON and has no `jsonCodec`.
   Map<String, Object?> toJson() {
     final json = <String, Object?>{};
     void put(String key, Object? value) {
@@ -160,7 +160,7 @@ class AdvancedFormController
         if (!_isJson(fieldJson)) {
           throw StateError(
             'Field "$key" holds a ${field.fieldValue.runtimeType}, which is '
-            'not JSON. Give the field toJson and fromJson.',
+            'not JSON. Give the field a jsonCodec.',
           );
         }
         put(key, fieldJson);
@@ -234,18 +234,18 @@ class AdvancedFormController
       if (key == null || !json.containsKey(key)) {
         continue;
       }
-      // A fromJson that throws could not read the saved value. The field
+      // A codec that throws could not decode the saved value. The field
       // then keeps what it has, as it does for a value of the wrong type.
       try {
         // Already there, from an earlier pass: writing it again would run
-        // fromJson and every listener of the field for nothing.
+        // the codec and every listener of the field for nothing.
         if (const DeepCollectionEquality().equals(field.toJson(), json[key])) {
           continue;
         }
         field.restore(json[key]);
       } catch (err, st) {
         // Reported in debug builds only, where it is more likely a mistake
-        // in fromJson than an old draft.
+        // in the codec than an old draft.
         if (kDebugMode && !_repeatedPass) {
           FlutterError.reportError(
             FlutterErrorDetails(

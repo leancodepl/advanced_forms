@@ -20,8 +20,7 @@ class AdvancedTextFieldController<E extends Object>
     super.focusNode,
     super.name,
     super.jsonKey,
-    super.toJson,
-    super.fromJson,
+    super.jsonCodec,
   }) : textController = TextEditingController(text: initialValue) {
     textController.addListener(_onTextControllerChanged);
     addListener(_reconcile);

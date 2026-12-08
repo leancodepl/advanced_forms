@@ -146,23 +146,51 @@ only one of the two can ever be stopped.
 
 ## Values that are not JSON
 
-Text, numbers and booleans are saved as they are. For anything else give the field a `toJson` and a `fromJson`, always
-as a pair:
+Text, numbers and booleans are saved as they are. For anything else give the field a `jsonCodec`, a `Codec` from
+`dart:convert` that encodes the value to JSON and decodes it back:
 
 ```dart
 final birthDate = AdvancedFieldController<DateTime?, MyError>(
   jsonKey: 'birthDate',
   initialValue: null,
-  toJson: (date) => date?.toIso8601String(),
-  fromJson: (json) => json == null ? null : DateTime.parse(json as String),
+  jsonCodec: const DateCodec(),
 );
 ```
 
-This includes a typed list such as `List<String>`: JSON gives it back as a `List<dynamic>`, so it needs
-`fromJson: (json) => List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no
-`toJson` is refused when it is saved, with a `StateError` that names it.
+A codec is written once for a type and used by every field that holds it:
 
-A field class of your own can override the two methods instead. `restore` has to end in `prefill`:
+```dart
+class DateCodec extends Codec<DateTime?, Object?> {
+  const DateCodec();
+
+  @override
+  Converter<DateTime?, Object?> get encoder => const _DateEncoder();
+
+  @override
+  Converter<Object?, DateTime?> get decoder => const _DateDecoder();
+}
+
+class _DateEncoder extends Converter<DateTime?, Object?> {
+  const _DateEncoder();
+
+  @override
+  Object? convert(DateTime? input) => input?.toIso8601String();
+}
+
+class _DateDecoder extends Converter<Object?, DateTime?> {
+  const _DateDecoder();
+
+  @override
+  DateTime? convert(Object? input) =>
+      input == null ? null : DateTime.parse(input as String);
+}
+```
+
+This includes a typed list such as `List<String>`: JSON gives it back as a `List<dynamic>`, so its decoder returns
+`List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no codec is refused when it
+is saved, with a `StateError` that names it.
+
+A field class of your own can override `toJson` and `restore` instead. `restore` has to end in `prefill`:
 
 ```dart
 class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
@@ -188,8 +216,8 @@ class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
 
 ### Selects
 
-Selects need only the first half. An option is saved as itself, an enum by its name, or as whatever `toJson` makes of
-it. `restore` then looks the saved option up in `options`, so there is nothing to parse:
+Selects take no codec, only a `toJson` for one option. An option is saved as itself, an enum by its name, or as whatever
+`toJson` makes of it. `restore` then looks the saved option up in `options`, so there is nothing to parse:
 
 ```dart
 final country = AdvancedSingleSelectFieldController<Country, MyError>(
@@ -272,14 +300,14 @@ A draft can be older than the app that reads it, so `restore` never throws over 
 - anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
   come from `jsonDecode`),
 - a field whose key is missing keeps the value it has,
-- a value of the wrong type, an option that is gone, or a `fromJson` that throws is skipped. In a debug build the
-  exception goes to `FlutterError.reportError`, because there it is more likely a mistake in `fromJson`.
+- a value of the wrong type, an option that is gone, or a codec that throws is skipped. In a debug build the
+  exception goes to `FlutterError.reportError`, because there it is more likely a mistake in the codec.
 
-`restore` may call a field's `restore` or `fromJson` more than once, so keep them free of side effects.
+`restore` may call a field's `restore` or its codec more than once, so keep them free of side effects.
 
 `toJson` does throw, because that is a mistake in the form and not in the data: two children of one form with the same
-key, or a field with a key whose type does not come back from JSON and has no `toJson`. `autosave` checks this once when
-you call it, and reports rather than throws when it happens later.
+key, or a field with a key whose type does not come back from JSON and has no `jsonCodec`. `autosave` checks this once
+when you call it, and reports rather than throws when it happens later.
 
 ## What a restored form is like
 
@@ -313,7 +341,7 @@ tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
 expect(writes, hasLength(1));
 ```
 
-A reported error fails a `testWidgets` test. One that restores a draft its `fromJson` cannot read, on purpose, takes
+A reported error fails a `testWidgets` test. One that restores a draft its codec cannot read, on purpose, takes
 the error afterwards:
 
 ```dart

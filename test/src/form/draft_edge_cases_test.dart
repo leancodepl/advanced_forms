@@ -6,6 +6,8 @@ import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'function_codec.dart';
+
 class Money {
   const Money(this.cents); // no ==, like many DTOs
   final int cents;
@@ -89,13 +91,15 @@ void main() {
       expect(() => form.autosave((_) {}), throwsStateError);
     });
 
-    test('comes back with toJson and fromJson', () {
+    test('comes back with a codec', () {
       AdvancedFieldController<List<String>, String> tags() =>
           AdvancedFieldController<List<String>, String>(
             jsonKey: 'tags',
             initialValue: const [],
-            toJson: (tags) => tags,
-            fromJson: (json) => List<String>.from(json! as List),
+            jsonCodec: FunctionCodec(
+              encode: (tags) => tags,
+              decode: (json) => List<String>.from(json! as List),
+            ),
           );
       final first = tags()..setValue(['x', 'y']);
       final saved = jsonEncode(
@@ -106,16 +110,6 @@ void main() {
         ..registerFields([second])
         ..restore(jsonDecode(saved));
       expect(second.fieldValue, ['x', 'y']);
-    });
-
-    test('toJson and fromJson come as a pair', () {
-      expect(
-        () => AdvancedFieldController<DateTime?, String>(
-          initialValue: null,
-          toJson: (date) => date?.toIso8601String(),
-        ),
-        throwsAssertionError,
-      );
     });
 
     test('a number that has no JSON is refused', () {
@@ -215,11 +209,13 @@ void main() {
       final price = AdvancedFieldController<Money?, String>(
         jsonKey: 'price',
         initialValue: null,
-        toJson: (money) => money?.cents,
-        fromJson: (json) {
-          reads++;
-          return json == null ? null : Money(json as int);
-        },
+        jsonCodec: FunctionCodec(
+          encode: (money) => money?.cents,
+          decode: (json) {
+            reads++;
+            return json == null ? null : Money(json as int);
+          },
+        ),
       );
       var notified = 0;
       price.addListener(() => notified++);
