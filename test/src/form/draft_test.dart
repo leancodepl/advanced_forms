@@ -210,6 +210,11 @@ void main() {
     });
 
     test('a draft from an older app never throws', () {
+      final reported = <Object>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = previous);
+
       final form = OnboardingForm()
         ..restore({
           'email': 42, // was a number once
@@ -232,6 +237,8 @@ void main() {
       expect(form.profile.interests.fieldValue, {Interest.music});
       // Nothing was attached that the draft did not ask for.
       expect(form.value.subforms, isNot(contains(form.company)));
+      // What fromJson threw is reported in debug, once.
+      expect(reported.single, isFormatException);
     });
 
     test('what is not a map is ignored', () {

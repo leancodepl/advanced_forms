@@ -125,7 +125,7 @@ class AdvancedFormController
   List<dynamic> getFieldValues() =>
       value.fields.map<dynamic>((f) => f.value.value).toList();
 
-  /// The values of the tree as JSON, for a draft that outlives the app.
+  /// The values of the tree as JSON.
   ///
   /// Every field with a `jsonKey` is saved under it, through its
   /// [AdvancedFieldController.toJson], and every subform that was added with
@@ -136,8 +136,9 @@ class AdvancedFormController
   /// this form keeps its values either way. A subform taken out with
   /// [removeSubform] is not.
   ///
-  /// The package stores nothing: pass the map to `jsonEncode` and keep the
-  /// string wherever the app keeps things. [restore] reads it back.
+  /// What the map is for is up to the app. For a draft that outlives the app,
+  /// pass it to `jsonEncode` and keep the string wherever the app keeps
+  /// things; the package stores nothing. [restore] reads it back.
   ///
   /// Throws a [StateError] when two children of one form share a key, or a
   /// field with a key holds a value that is not JSON and has no `toJson`.
@@ -171,6 +172,8 @@ class AdvancedFormController
     return json;
   }
 
+  // Stricter than jsonEncode, which also writes any object that has a toJson
+  // method: such an object comes back as a map, which its field cannot take.
   static bool _isJson(Object? value) => switch (value) {
         null || bool() || String() => true,
         // NaN and the infinities have no JSON.
@@ -231,9 +234,8 @@ class AdvancedFormController
       if (key == null || !json.containsKey(key)) {
         continue;
       }
-      // Throwing here is how a value this version of the app cannot read
-      // looks, and such a value is skipped like any other that no longer
-      // fits.
+      // A fromJson that throws could not read the saved value. The field
+      // then keeps what it has, as it does for a value of the wrong type.
       try {
         // Already there, from an earlier pass: writing it again would run
         // fromJson and every listener of the field for nothing.
@@ -241,16 +243,21 @@ class AdvancedFormController
           continue;
         }
         field.restore(json[key]);
-      } catch (err) {
-        // Said aloud in debug builds only, where it is more likely a mistake
+      } catch (err, st) {
+        // Reported in debug builds only, where it is more likely a mistake
         // in fromJson than an old draft.
-        assert(() {
-          if (!_repeatedPass) {
-            debugPrint('advanced_forms: field "$key" skipped a saved value '
-                '(${json[key]}): $err');
-          }
-          return true;
-        }());
+        if (kDebugMode && !_repeatedPass) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: err,
+              stack: st,
+              library: 'advanced_forms',
+              context: ErrorDescription(
+                'restoring field "$key" from the saved value ${json[key]}',
+              ),
+            ),
+          );
+        }
       }
     }
     for (final MapEntry(key: subform, value: key)

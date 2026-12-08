@@ -273,7 +273,7 @@ A draft can be older than the app that reads it, so `restore` never throws over 
   come from `jsonDecode`),
 - a field whose key is missing keeps the value it has,
 - a value of the wrong type, an option that is gone, or a `fromJson` that throws is skipped. In a debug build the
-  exception is printed, because there it is more likely a mistake in `fromJson`.
+  exception goes to `FlutterError.reportError`, because there it is more likely a mistake in `fromJson`.
 
 `restore` may call a field's `restore` or `fromJson` more than once, so keep them free of side effects.
 
@@ -311,4 +311,12 @@ form.autosave(writes.add, debounce: const Duration(seconds: 1));
 form.email.setValue('a');
 tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
 expect(writes, hasLength(1));
+```
+
+A reported error fails a `testWidgets` test. One that restores a draft its `fromJson` cannot read, on purpose, takes
+the error afterwards:
+
+```dart
+form.restore({'birthDate': 'not a date'});
+expect(tester.takeException(), isFormatException);
 ```

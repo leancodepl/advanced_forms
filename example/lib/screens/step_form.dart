@@ -30,7 +30,10 @@ class StepFormScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<StepFormController>(
-      create: (context) => StepFormController(preferences: preferences),
+      // No preferences above, as in a widget test: the wizard keeps no draft.
+      create: (context) => StepFormController(
+        preferences: context.read<SharedPreferences?>(),
+      ),
       child: const StepForm(),
     );
   }

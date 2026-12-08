@@ -1,8 +1,9 @@
 import 'dart:convert';
 
 import 'package:advanced_forms_example/screens/step_form.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -61,6 +62,29 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(preferences.getString('step-form-draft'), isNull);
+  });
+
+  testWidgets('the screen reads the draft from the preferences above it', (
+    tester,
+  ) async {
+    await preferences.setString(
+      'step-form-draft',
+      jsonEncode({
+        'step': 0,
+        'form': {
+          'account': {'email': 'jane@email.com'},
+        },
+      }),
+    );
+
+    await tester.pumpWidget(
+      Provider.value(
+        value: preferences,
+        child: const MaterialApp(home: StepFormScreen()),
+      ),
+    );
+
+    expect(find.text('jane@email.com'), findsOneWidget);
   });
 
   test('a draft that is not what this version writes is ignored', () {

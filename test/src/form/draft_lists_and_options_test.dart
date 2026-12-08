@@ -298,10 +298,10 @@ void main() {
     test('a field class of your own that throws does not stop the others', () {
       final uri = UriField(jsonKey: 'uri');
       final other = AdvancedTextFieldController<String>(jsonKey: 'other');
-      final printed = <String?>[];
-      final previous = debugPrint;
-      debugPrint = (message, {wrapWidth}) => printed.add(message);
-      addTearDown(() => debugPrint = previous);
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
 
       AdvancedFormController()
         ..registerFields([uri, other])
@@ -309,7 +309,7 @@ void main() {
 
       expect(uri.fieldValue, isNull);
       expect(other.fieldValue, 'kept');
-      expect(printed.join(), contains('"uri"'));
+      expect(reported.single.context.toString(), contains('"uri"'));
     });
 
     test('read-only fields are left alone', () {
