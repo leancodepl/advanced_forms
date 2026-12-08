@@ -1,5 +1,9 @@
 {
   "title": "Server errors and read-only",
   "icon": "Lock",
-  "pages": ["index", "read-only"]
+  "pages": [
+    "index",
+    "mapping",
+    "read-only"
+  ]
 }

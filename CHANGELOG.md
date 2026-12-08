@@ -1,3 +1,7 @@
+## Unreleased
+
+* New `mapServerErrors:` on fields and `form.assignServerErrors(errors)` show the errors of a server response on the right fields.
+
 ## 0.3.1
 
 * `resetAll()` now also resets a section that its `enabled:` condition has switched off.

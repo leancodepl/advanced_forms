@@ -5,8 +5,6 @@ import 'package:advanced_forms/src/form/advanced_form_state.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-// Older Flutter versions need this import
-// ignore: unnecessary_import
 import 'package:meta/meta.dart';
 
 part 'child_wiring.dart';
@@ -190,6 +188,75 @@ class AdvancedFormController
     );
     for (final section in switchedOff) {
       section.resetAll();
+    }
+  }
+
+  /// Sets the errors of a server response on the fields they belong to, and
+  /// returns the ones no field claims, for a message about the form as a
+  /// whole.
+  ///
+  /// Every field in the tree is asked through the `mapServerErrors` callback
+  /// it was created with, first about each error alone: an error the field
+  /// answers to is its own. Then it is asked about all of its own errors
+  /// together, and what it answers is set as with
+  /// [AdvancedFieldController.setError]. Several fields may claim the same
+  /// error.
+  ///
+  /// Nothing is cleared: a field that claims no error keeps the state it has.
+  /// Only fields that [validate] covers are asked, which leaves out detached
+  /// subforms and subtrees with validation switched off; their errors are
+  /// returned with the rest.
+  ///
+  /// ```dart
+  /// final rest = form.assignServerErrors(failure.validationErrors);
+  /// if (rest.isNotEmpty) showError(rest.first.message);
+  /// ```
+  @useResult
+  List<E> assignServerErrors<E extends Object>(Iterable<E> errors) {
+    if (isDisposed) {
+      return errors.toList();
+    }
+
+    // Collected first and set afterwards, so a callback that throws leaves
+    // the form as it was.
+    final fields = _validatedFields().toList();
+    // The errors each field claimed, in the order they came.
+    final claimed = <AdvancedFieldController<dynamic, Object?>, List<Object>>{};
+    final unclaimed = <E>[];
+    for (final error in errors) {
+      var isClaimed = false;
+      for (final field in fields) {
+        if (field.serverErrorFor([error]) != null) {
+          (claimed[field] ??= []).add(error);
+          isClaimed = true;
+        }
+      }
+      if (!isClaimed) {
+        unclaimed.add(error);
+      }
+    }
+    // What each field shows for all of its errors together.
+    final shown = {
+      for (final MapEntry(key: field, value: own) in claimed.entries)
+        field: field.serverErrorFor(own),
+    };
+    for (final MapEntry(key: field, value: error) in shown.entries) {
+      if (error != null) {
+        field.setError(error);
+      }
+    }
+    return unclaimed;
+  }
+
+  // The fields validate() covers: those of this form and of its attached
+  // subforms, without the subtrees that have validation switched off.
+  Iterable<AdvancedFieldController<dynamic, dynamic>> _validatedFields() sync* {
+    if (!value.validationEnabled) {
+      return;
+    }
+    yield* value.fields;
+    for (final subform in value.subforms) {
+      yield* subform._validatedFields();
     }
   }
 
