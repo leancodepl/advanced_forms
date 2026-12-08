@@ -41,13 +41,10 @@ class CheckoutForm extends AdvancedFormController {
   );
   // Shows every rule the password breaks, so its error is a list.
   final password = AdvancedTextFieldController<List<String>>(
-    mapServerErrors: (errors) {
-      final messages = [
-        for (final error in errors.whereType<FieldMessage>())
-          if (error.path == 'password') error.message,
-      ];
-      return messages.isEmpty ? null : messages;
-    },
+    mapServerErrors: (errors) => [
+      for (final error in errors.whereType<FieldMessage>())
+        if (error.path == 'password') error.message,
+    ],
   );
   // A cross-field rule: the server reports it once, both fields show it.
   final start = AdvancedTextFieldController<String>(
@@ -92,6 +89,17 @@ void main() {
     expect(form.password.error, ['Too short', 'Needs a digit']);
     expect(form.email.error, 'Already registered');
     expect(unclaimed, isEmpty);
+  });
+
+  test('an empty list from a field means the error is not its own', () {
+    final form = CheckoutForm();
+    final unclaimed = form.assignServerErrors(
+      const [FieldMessage('coupon', 'Expired')],
+    );
+
+    expect(form.password.error, isNull);
+    expect(form.password.value.status, isNot(FieldStatus.invalid));
+    expect(unclaimed, const [FieldMessage('coupon', 'Expired')]);
   });
 
   test('a subtree with validation switched off is not asked', () {

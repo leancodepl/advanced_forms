@@ -45,7 +45,8 @@ class AdvancedFieldController<T, E extends Object>
   ///
   /// Pass [mapServerErrors] to say which errors of a server response are this
   /// field's: it gets errors of the response and returns the one error to
-  /// show here, or null when none of them is about this field. The form's
+  /// show here, or null when none of them is about this field. Where the
+  /// field's error is a list, an empty one means the same as null. The form's
   /// `assignServerErrors` asks every field. The response can be of any shape,
   /// so match on your own type:
   ///
@@ -206,7 +207,11 @@ class AdvancedFieldController<T, E extends Object>
   /// the `mapServerErrors` callback, or null when none of them is this
   /// field's. What `AdvancedFormController.assignServerErrors` asks.
   @internal
-  E? serverErrorFor(List<Object> errors) => _mapServerErrors?.call(errors);
+  E? serverErrorFor(List<Object> errors) {
+    final error = _mapServerErrors?.call(errors);
+    // An empty list of errors has nothing to show, so it is no error.
+    return error is Iterable && error.isEmpty ? null : error;
+  }
 
   /// Runs a full validation round on the current value and reports whether the
   /// field ended up [AdvancedFieldState.isValid].

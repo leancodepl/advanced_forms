@@ -74,7 +74,7 @@ if (rest.isNotEmpty) showFormError(rest.first.message);
 - For error codes, keep the code on the error enum and write `claims([MyError.a, MyError.b])` the same way.
 - It reaches every field that `validate()` covers, subforms included. A detached subform, or one with validation off, claims nothing and its errors are returned in `rest`.
 - Nothing is cleared: a field that claims no error keeps its state. `validate()` at the start of the next submit is what clears.
-- The function is asked about each error alone (a list of one): an error it answers to is the field's own and is not returned. Then it is asked about all of the field's errors together, and the field shows what it returns. To show all of them, make the field's error a list.
+- The function is asked about each error alone (a list of one): an error it answers to is the field's own and is not returned. Then it is asked about all of the field's errors together, and the field shows what it returns. To show all of them, make the field's error a list; an empty list means the same as `null`.
 - Several fields may claim the same error.
 - With dot shorthands in the function, write the error type on the controller (`AdvancedTextFieldController<SignupError>`).
 - For one or two server errors, `field.setError(...)` is shorter.
