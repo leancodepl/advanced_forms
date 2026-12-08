@@ -1,9 +1,14 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
+import 'package:collection/collection.dart';
 
 /// A specialization of [AdvancedFieldController] for a multiple choice of [V] values.
 class AdvancedMultiSelectFieldController<V, E extends Object>
     extends AdvancedFieldController<Set<V>, E> {
   /// Creates a new [AdvancedMultiSelectFieldController].
+  ///
+  /// [toJson] turns one option into JSON for saving, such as its id. Without
+  /// it an enum is saved by name and anything else as it is. Nothing has to
+  /// turn it back: [restore] looks the saved options up in [options].
   AdvancedMultiSelectFieldController({
     required Set<V> initialValue,
     super.validator,
@@ -11,8 +16,17 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
+    super.jsonKey,
+    Object? Function(V option)? toJson,
   })  : _options = List.unmodifiable(options),
+        _optionToJson = toJson,
         super(initialValue: Set.of(initialValue));
+
+  final Object? Function(V option)? _optionToJson;
+
+  // Saved options that could not be looked up yet because [options] was
+  // empty. See the single select.
+  List<Object?>? _awaitingOptions;
 
   List<V> _options;
 
@@ -43,10 +57,80 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     _options = List.unmodifiable(options);
     final kept = fieldValue.where(_options.contains).toSet();
     if (kept.length != fieldValue.length) {
-      prefill(kept, force: true);
+      // Not the override: choices that wait for the list outlive this.
+      super.prefill(kept, force: true);
+    }
+    final awaited = _awaitingOptions;
+    if (awaited != null && _options.isNotEmpty) {
+      _awaitingOptions = null;
+      // Forced: the choices were taken before the field was frozen.
+      _selectSaved(awaited, force: true);
     }
     revalidateSync();
     notifyListeners();
+  }
+
+  // A write that is refused changes nothing, the waiting choices included.
+  @override
+  void setValue(Set<V> newValue, {bool force = false}) {
+    if (!value.readOnly || force) {
+      _awaitingOptions = null;
+    }
+    super.setValue(newValue, force: force);
+  }
+
+  @override
+  void prefill(Set<V> newValue, {bool force = false}) {
+    if (!value.readOnly || force) {
+      _awaitingOptions = null;
+    }
+    super.prefill(newValue, force: force);
+  }
+
+  @override
+  void reset() {
+    _awaitingOptions = null;
+    super.reset();
+  }
+
+  Object? _encode(V option) => switch (_optionToJson) {
+        final toJson? => toJson(option),
+        null => option is Enum ? option.name : option,
+      };
+
+  @override
+  Object? toJson() =>
+      _awaitingOptions ?? [for (final option in fieldValue) _encode(option)];
+
+  /// Selects the options that [toJson] saved, with [prefill]. Options that are
+  /// no longer in [options] are skipped.
+  ///
+  /// While [options] is empty there is nothing to look them up in, so they
+  /// wait for the next [setOptions] that brings a list, and [toJson] goes on
+  /// returning them until then.
+  @override
+  void restore(Object? json) {
+    if (json is! List || value.readOnly) {
+      return;
+    }
+    if (options.isEmpty) {
+      _awaitingOptions = json;
+    } else {
+      _awaitingOptions = null;
+      _selectSaved(json, force: false);
+    }
+  }
+
+  void _selectSaved(List<Object?> json, {required bool force}) {
+    const equality = DeepCollectionEquality();
+    super.prefill(
+      {
+        for (final option in options)
+          if (json.any((saved) => equality.equals(_encode(option), saved)))
+            option,
+      },
+      force: force,
+    );
   }
 
   /// Toggles the given [value].

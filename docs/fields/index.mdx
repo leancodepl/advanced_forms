@@ -19,7 +19,8 @@ AI-Provenance:
 All of them support `reset()`, `markReadOnly()` / `unmarkReadOnly()`, `setError()`, `clearErrors()`,
 `setValidationMode()`, `subscribeToFields()`, `validate()`, `getValueSetter()`, `focus()`, and both sync and async
 validation. `name` labels the field in reported errors and as its `FocusNode`'s debug label; it is not used for
-identity — fields are identified by reference.
+identity — fields are identified by reference. Every field also takes `jsonKey`, and a `jsonCodec` where the
+value is not JSON already; they are about [saving a draft](../lifecycle/saving-a-draft.mdx).
 
 <AdvancedFormsExample preview="PizzaOrderForm" title="pizza_order.dart" code="collapsed">
 

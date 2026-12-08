@@ -461,6 +461,20 @@ Future<bool> next() async {
 
 Which step is on screen is navigation, not form state: keep it on your own controller, and create that controller above the pages — a wizard controller built inside a step page dies with it, taking that step's values and errors along. Working example: `StepFormScreen` (`example/lib/screens/step_form.dart`).
 
+### Saving a draft
+
+A long form can survive an app restart. Give the fields that should be saved a `jsonKey`; `form.toJson()` returns their values as plain JSON, `form.restore(json)` puts them back without validating anything, and `form.autosave(save)` calls you whenever a value changes. The package stores nothing — where the JSON is kept is up to you.
+
+```dart
+final email = AdvancedTextFieldController<MyError>(jsonKey: 'email');
+final password = AdvancedTextFieldController<MyError>(); // no jsonKey: never saved
+
+form.restore(jsonDecode(prefs.getString('draft') ?? 'null'));
+form.autosave((json) => prefs.setString('draft', jsonEncode(json)));
+```
+
+The [docs](https://advanced-forms.leancode.co/docs/lifecycle/saving-a-draft) cover values that are not JSON, select options that arrive later, lists of subforms and drafts older than the app. Working example: `StepFormScreen` in the example app keeps its draft in `shared_preferences`.
+
 ## Reusable field widgets
 
 The package deliberately ships no styled widgets — it gives you what a widget needs to bind to: the text controller, the focus node, the typed state, the error. For the extract-once pattern see the full set in `example/lib/widgets/`, ready to copy and restyle.

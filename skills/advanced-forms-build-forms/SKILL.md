@@ -91,6 +91,7 @@ Failure and retry on the button, an error summary, or focus on the first invalid
 
 - Server errors, read-only, reset, or prefilling an edit form: [server](references/server.md).
 - A section, a switch, or a wizard step: [subforms](references/subforms.md).
+- A form that must survive an app restart: [drafts](references/drafts.md).
 
 **Done when** server errors, prefill, read-only, and subform behavior match that file, or the screen has none of them.
 

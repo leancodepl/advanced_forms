@@ -1,0 +1,325 @@
+// Drafts where the tree or the options are not all there when the draft is
+// read: options that arrive later, relations between fields, a list of
+// subforms.
+import 'dart:convert';
+
+import 'package:advanced_forms/advanced_forms.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class Country {
+  const Country(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+const poland = Country('PL', 'Poland');
+const germany = Country('DE', 'Germany');
+
+class CompanyForm extends AdvancedFormController {
+  CompanyForm() {
+    registerFields([country, markets, note]);
+  }
+
+  // The options come from the server, after the draft was read.
+  final country = AdvancedSingleSelectFieldController<Country, String>(
+    jsonKey: 'country',
+    initialValue: null,
+    options: const [],
+    toJson: (country) => country.code,
+  );
+  final markets = AdvancedMultiSelectFieldController<Country, String>(
+    jsonKey: 'markets',
+    initialValue: {},
+    options: const [],
+    toJson: (country) => country.code,
+  );
+  final note = AdvancedTextFieldController<String>(jsonKey: 'note');
+}
+
+const cities = {
+  'PL': ['Warszawa', 'Kraków'],
+  'DE': ['Berlin'],
+};
+
+class AddressForm extends AdvancedFormController {
+  AddressForm({required bool cityFirst}) {
+    registerFields(
+      cityFirst ? [street, city, country] : [country, city, street],
+    );
+    // Another country clears the street and swaps the list of cities.
+    addRelation(country, (value) => value, (code) {
+      street.reset();
+      city.setOptions(cities[code] ?? const []);
+    });
+  }
+
+  final country = AdvancedSingleSelectFieldController<String, String>(
+    jsonKey: 'country',
+    initialValue: null,
+    options: const ['PL', 'DE'],
+  );
+  final city = AdvancedSingleSelectFieldController<String, String>(
+    jsonKey: 'city',
+    initialValue: null,
+    options: const [],
+  );
+  final street = AdvancedTextFieldController<String>(jsonKey: 'street');
+}
+
+class MemberForm extends AdvancedFormController {
+  MemberForm() {
+    registerFields([fullName]);
+  }
+
+  final fullName = AdvancedTextFieldController<String>(jsonKey: 'fullName');
+}
+
+/// The documented recipe for a list whose length is the user's: the owner
+/// saves it as an array and builds the members back.
+class TeamForm extends AdvancedFormController {
+  final members = <MemberForm>[];
+
+  MemberForm addMember() {
+    final member = MemberForm();
+    members.add(member);
+    addSubform(member);
+    return member;
+  }
+
+  void removeMember(MemberForm member) {
+    members.remove(member);
+    removeSubform(member);
+  }
+
+  @override
+  Map<String, Object?> toJson() => {
+        ...super.toJson(),
+        'members': [for (final member in members) member.toJson()],
+      };
+
+  @override
+  void restore(Object? json) {
+    super.restore(json);
+    if (json case {'members': final List<Object?> saved}) {
+      while (members.length < saved.length) {
+        addMember();
+      }
+      while (members.length > saved.length) {
+        removeMember(members.last);
+      }
+      for (final (index, member) in members.indexed) {
+        member.restore(saved[index]);
+      }
+    }
+  }
+}
+
+class WizardForm extends AdvancedFormController {
+  WizardForm() {
+    registerFields([needsInvoice]);
+    addSubform(team, jsonKey: 'team');
+    addSubform(
+      invoice,
+      jsonKey: 'invoice',
+      enabled: () => needsInvoice.fieldValue,
+    );
+  }
+
+  final needsInvoice = AdvancedBooleanFieldController<String>(
+    jsonKey: 'needsInvoice',
+  );
+  final team = TeamForm();
+  final invoice = MemberForm();
+}
+
+class UriField extends AdvancedFieldController<Uri?, String> {
+  UriField({super.jsonKey}) : super(initialValue: null);
+
+  @override
+  Object? toJson() => fieldValue?.toString();
+
+  @override
+  void restore(Object? json) =>
+      prefill(json == null ? null : Uri.parse(json as String));
+}
+
+void main() {
+  group('options that arrive after the draft', () {
+    test('the saved choice waits for them and is selected then', () {
+      final form = CompanyForm()
+        ..restore({
+          'country': 'PL',
+          'markets': ['DE', 'PL'],
+        });
+      expect(form.country.fieldValue, isNull);
+
+      form.country.setOptions(const [poland, germany]);
+      form.markets.setOptions(const [poland, germany]);
+
+      expect(form.country.fieldValue, poland);
+      expect(form.markets.fieldValue, {poland, germany});
+      expect(form.value.validationErrors, isEmpty);
+    });
+
+    test('a save made while they load does not erase the choice', () {
+      final form = CompanyForm()
+        ..restore({
+          'country': 'PL',
+          'markets': ['DE'],
+        });
+      var disk = <String, Object?>{};
+      form.autosave((json) => disk = json);
+
+      form.note.setValue('typed while the countries load');
+
+      expect(disk['country'], 'PL');
+      expect(disk['markets'], ['DE']);
+    });
+
+    test('a choice that is not on the list when it arrives is dropped', () {
+      final form = CompanyForm()
+        ..restore({'country': 'XX'})
+        ..country.setOptions(const [poland, germany]);
+      expect(form.country.fieldValue, isNull);
+      expect(form.toJson()['country'], isNull);
+    });
+
+    test('a reset forgets the waiting choice', () {
+      final form = CompanyForm()
+        ..restore({'country': 'PL'})
+        ..resetAll()
+        ..country.setOptions(const [poland, germany]);
+      expect(form.country.fieldValue, isNull);
+    });
+  });
+
+  for (final cityFirst in [false, true]) {
+    test(
+        'relations between fields do not undo a restore '
+        '(cityFirst: $cityFirst)', () {
+      final form = AddressForm(cityFirst: cityFirst)
+        ..restore({'country': 'PL', 'city': 'Kraków', 'street': 'Wróbla 8A'});
+      expect(form.country.fieldValue, 'PL');
+      expect(form.city.fieldValue, 'Kraków');
+      expect(form.street.fieldValue, 'Wróbla 8A');
+    });
+  }
+
+  group('a list of subforms, saved by its owner', () {
+    WizardForm filled() {
+      final form = WizardForm();
+      form.team.addMember().fullName.setValue('Ola');
+      form.team.addMember().fullName.setValue('Jan');
+      return form;
+    }
+
+    test('comes back with every member', () {
+      final saved = jsonEncode(filled().toJson());
+      final form = WizardForm()..restore(jsonDecode(saved));
+      expect(
+        [for (final member in form.team.members) member.fullName.fieldValue],
+        ['Ola', 'Jan'],
+      );
+      expect(form.toJson(), jsonDecode(saved));
+    });
+
+    test('removing a member reaches the autosave of the root', () {
+      final form = filled();
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+
+      form.team.removeMember(form.team.members.first);
+
+      expect(writes.last['team'], {
+        'members': [
+          {'fullName': 'Jan'},
+        ],
+      });
+    });
+
+    test('a shorter draft over a longer list removes the extra members', () {
+      final form = filled()
+        ..restore({
+          'team': {
+            'members': [
+              {'fullName': 'Only'},
+            ],
+          },
+        });
+      expect(form.team.members.single.fullName.fieldValue, 'Only');
+      expect(form.team.value.subforms, hasLength(1));
+    });
+  });
+
+  group('autosave', () {
+    test('says at once that a name is used twice', () {
+      final form = AdvancedFormController()
+        ..registerFields([
+          AdvancedTextFieldController<String>(jsonKey: 'a'),
+          AdvancedTextFieldController<String>(jsonKey: 'a'),
+        ]);
+      expect(() => form.autosave((_) {}), throwsStateError);
+    });
+
+    test('a save that throws is reported and the form still disposes', () {
+      final reported = <Object>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = previous);
+
+      final field = AdvancedTextFieldController<String>(jsonKey: 'a');
+      final form = AdvancedFormController()
+        ..registerFields([field])
+        ..autosave(
+          (_) => throw StateError('disk full'),
+          debounce: const Duration(seconds: 1),
+        );
+      field.setValue('x');
+      form.dispose();
+
+      expect(reported.single, isStateError);
+      expect(field.isDisposed, isTrue);
+    });
+  });
+
+  group('values', () {
+    test('a whole number is taken by a double field', () {
+      final rate = AdvancedFieldController<double?, String>(
+        jsonKey: 'rate',
+        initialValue: null,
+      );
+      AdvancedFormController()
+        ..registerFields([rate])
+        ..restore(jsonDecode('{"rate": 3}'));
+      expect(rate.fieldValue, 3.0);
+    });
+
+    test('a field class of your own that throws does not stop the others', () {
+      final uri = UriField(jsonKey: 'uri');
+      final other = AdvancedTextFieldController<String>(jsonKey: 'other');
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
+
+      AdvancedFormController()
+        ..registerFields([uri, other])
+        ..restore({'uri': 42, 'other': 'kept'});
+
+      expect(uri.fieldValue, isNull);
+      expect(other.fieldValue, 'kept');
+      expect(reported.single.context.toString(), contains('"uri"'));
+    });
+
+    test('read-only fields are left alone', () {
+      final field = AdvancedTextFieldController<String>(jsonKey: 'a');
+      final form = AdvancedFormController()
+        ..registerFields([field])
+        ..markReadOnly()
+        ..restore({'a': 'x'});
+      expect(field.fieldValue, '');
+      form.dispose();
+    });
+  });
+}

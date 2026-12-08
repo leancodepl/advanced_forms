@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:advanced_forms/src/field/advanced_field_state.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
@@ -42,13 +43,20 @@ class AdvancedFieldController<T, E extends Object>
   /// Pass [focusNode] to bind a node you own; its lifecycle stays yours, so
   /// this field never disposes it. Without one the field makes and owns its
   /// own — see [AdvancedFieldController.focusNode].
+  ///
+  /// [jsonKey] is the key this field is saved under in the form's `toJson`.
+  /// [jsonCodec] is for a value that is not JSON already, such as a
+  /// `DateTime`: [toJson] encodes the value with it and [restore] decodes.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,
     AsyncValidation<T, E>? asyncValidation,
     FocusNode? focusNode,
     this.name,
-  })  : _value = AdvancedFieldState<T, E>(value: initialValue),
+    this.jsonKey,
+    Codec<T, Object?>? jsonCodec,
+  })  : _jsonCodec = jsonCodec,
+        _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
         _asyncValidation = asyncValidation,
@@ -60,6 +68,10 @@ class AdvancedFieldController<T, E extends Object>
   /// Not used for identity — fields are identified by reference.
   @override
   final String? name;
+
+  /// This field's key in the form's `toJson`. A field without one is not
+  /// saved, which is how a password stays out of a draft.
+  final String? jsonKey;
 
   @override
   final FocusNode? _suppliedFocusNode;
@@ -89,6 +101,7 @@ class AdvancedFieldController<T, E extends Object>
   // Internals with no public surface.
   final T _initialValue;
   final Validator<T, E> _validator;
+  final Codec<T, Object?>? _jsonCodec;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
   _ValidationRound<T, E>? _currentRound;
@@ -156,6 +169,64 @@ class AdvancedFieldController<T, E extends Object>
     _rounds.invalidate();
     _lastStatus = null;
     _clearTo(newValue);
+  }
+
+  /// The current value as JSON: the value itself, or what the `jsonCodec`
+  /// given to the constructor encodes it to.
+  ///
+  /// Throws a [StateError] when the field's type is not one that JSON gives
+  /// back, and no codec was given: a `DateTime?`, an enum, but also a
+  /// `List<String>`, which comes back as a `List<dynamic>`. The type decides,
+  /// not the value, so the mistake shows before the first value is set.
+  Object? toJson() {
+    final codec = _jsonCodec;
+    if (codec != null) {
+      return codec.encode(fieldValue);
+    }
+    if (!_takesJson) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" holds a $T, which does not come back '
+        'from JSON as it is. Give the field a jsonCodec.',
+      );
+    }
+    return fieldValue;
+  }
+
+  // Whether what jsonDecode returns can be a value of this field.
+  bool get _takesJson =>
+      _fits<String, T>() ||
+      _fits<int, T>() ||
+      _fits<double, T>() ||
+      _fits<bool, T>() ||
+      _fits<List<dynamic>, T>() ||
+      _fits<Map<String, dynamic>, T>();
+
+  static bool _fits<J, V>() => <J>[] is List<V>;
+
+  /// Puts back a value that [toJson] produced, with [prefill]: nothing
+  /// validates and the field does not count as edited.
+  ///
+  /// JSON of another type than the value is skipped and the field keeps what
+  /// it has. With a `jsonCodec`, whatever its decoder throws is thrown from
+  /// here; the form's `restore` catches it, so a draft older than the app
+  /// cannot break the form.
+  void restore(Object? json) {
+    final codec = _jsonCodec;
+    if (codec != null) {
+      prefill(codec.decode(json));
+    } else if (!_prefillIfFits(json) && json is int) {
+      // JSON does not tell 3.0 from 3, so a whole number may come back as an
+      // int where the field holds a double.
+      _prefillIfFits(json.toDouble());
+    }
+  }
+
+  bool _prefillIfFits(Object? json) {
+    if (json is! T) {
+      return false;
+    }
+    prefill(json);
+    return true;
   }
 
   /// Called when focus moves away from the field. This is what
