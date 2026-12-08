@@ -43,7 +43,7 @@ String translate(SignupError error) => switch (error) {
 
 ## A whole response at once
 
-When the server answers a submit with a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `mapServerErrors:`, and `form.assignServerErrors(errors)` sets them. It returns the errors no field claims; the analyzer warns when that result is dropped.
+When a submit fails and the server returns a list of errors, do not loop over the fields or write a `switch` over codes where the form is submitted. Each field says which errors are its own with `mapServerErrors:`, and `form.assignServerErrors(errors)` sets them. It returns the errors no field claims; the analyzer warns when that result is dropped.
 
 ```dart
 // Written once per backend. The errors are Objects: pass a class of your own

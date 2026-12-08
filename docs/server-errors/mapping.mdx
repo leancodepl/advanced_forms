@@ -118,9 +118,6 @@ final email = AdvancedTextFieldController<FormError>(
 );
 ```
 
-A class of your own is what `whereType` picks out of the `Object`s. A record or a `MapEntry` works too, but then its
-type has to be written out in full.
-
 ### A field that shows all of its errors
 
 Make the field's error a list, and return every message that is about the field:
@@ -158,10 +155,6 @@ final name = AdvancedTextFieldController<ProviderError>(
 ```
 
 For one or two server errors, calling `setError` on the field is still the shortest way.
-
-With dot shorthands (`.nameEmpty`, Dart 3.10), write the error type on the controller, as in
-`AdvancedTextFieldController<ProviderError>`. Dart cannot work it out from the validator in time, neither for the
-function nor for a generic helper such as `claims([.nameEmpty])`.
 
 ## The rules
 
