@@ -83,7 +83,9 @@ class Onboarding {
 `Onboarding` is whatever owns the form in your app: a plain class as here, a `State`, or the form controller itself.
 
 `restore` writes every value with `prefill`: nothing validates, no field shows an error, and no field counts as edited.
-It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast.
+It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast. The same
+data from another source, such as a `RestorationBucket`, whose maps are `Map<Object?, Object?>`, is read as `jsonDecode`
+would have given it.
 
 `autosave` calls you with `toJson()` whenever a value anywhere in the tree changes, or a subform is added or removed.
 Call it after `restore`, otherwise reading the draft writes it back.

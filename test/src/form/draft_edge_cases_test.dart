@@ -3,7 +3,7 @@
 import 'dart:convert';
 
 import 'package:advanced_forms/advanced_forms.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'function_codec.dart';
@@ -66,6 +66,19 @@ class Outer<F extends AdvancedFormController> extends AdvancedFormController {
   }
 
   final F inner;
+}
+
+// A field that holds a map, which JSON gives back without a codec.
+class Preferences extends AdvancedFormController {
+  Preferences() {
+    registerFields([name, settings]);
+  }
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+  final settings = AdvancedFieldController<Map<String, dynamic>, String>(
+    jsonKey: 'settings',
+    initialValue: const {},
+  );
 }
 
 // The chain goes on above its section: a change of a clears d.
@@ -198,6 +211,59 @@ void main() {
         'office': 'waw',
         'tags': ['new', 7],
       });
+    });
+  });
+
+  group('a draft from another source than jsonDecode', () {
+    // What a RestorationBucket keeps: the draft put through the codec it sends
+    // to the engine, whose maps are Map<Object?, Object?>.
+    Object? throughBucket(Map<String, Object?> json) {
+      const codec = StandardMessageCodec();
+      return codec.decodeMessage(codec.encodeMessage(json));
+    }
+
+    test('comes back whole, a field that holds a map included', () {
+      final first = Outer(Preferences());
+      first.inner.name.setValue('Ola');
+      first.inner.settings.setValue({
+        'theme': 'dark',
+        'channels': {'email': true},
+        'tags': [
+          'new',
+          {'id': 7},
+        ],
+      });
+      final saved = first.toJson();
+
+      final second = Outer(Preferences())..restore(throughBucket(saved));
+      expect(second.toJson(), saved);
+      final settings = second.inner.settings.fieldValue;
+      expect(settings['channels'], isA<Map<String, Object?>>());
+      expect((settings['tags']! as List).last, isA<Map<String, Object?>>());
+    });
+
+    test('reaches a codec as jsonDecode would give it', () {
+      AdvancedFieldController<Money, String> price() =>
+          AdvancedFieldController<Money, String>(
+            jsonKey: 'price',
+            initialValue: const Money(0),
+            jsonCodec: FunctionCodec(
+              encode: (money) => {'cents': money.cents},
+              // Written for what jsonDecode gives, as a codec usually is.
+              decode: (json) => Money(
+                (json! as Map<String, dynamic>)['cents']! as int,
+              ),
+            ),
+          );
+      final first = price()..setValue(const Money(1250));
+      final saved =
+          (AdvancedFormController()..registerFields([first])).toJson();
+
+      final second = price();
+      AdvancedFormController()
+        ..registerFields([second])
+        ..restore(throughBucket(saved));
+      expect(second.fieldValue.cents, 1250);
     });
   });
 

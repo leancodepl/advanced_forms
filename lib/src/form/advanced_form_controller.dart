@@ -196,6 +196,11 @@ class AdvancedFormController
   /// [AdvancedFieldController.prefill]: nothing validates, no field counts as
   /// edited, and read-only fields are left alone.
   ///
+  /// [json] is what `jsonDecode` returned, or the same data from another
+  /// source, such as a [RestorationBucket], whose maps are
+  /// `Map<Object?, Object?>`: fields, codecs and overrides of this method in
+  /// subforms are given it as `jsonDecode` would have.
+  ///
   /// Saved data can be older than the app, so this never throws over it.
   /// Anything that is not a map is ignored, and so is a key the form no
   /// longer has. A field whose key is missing, or whose value no longer fits,
@@ -217,6 +222,7 @@ class AdvancedFormController
       _restoreOnce(json);
       return;
     }
+    final draft = _asDecoded(json);
 
     // One pass per field in the tree is enough for any chain of relations; the
     // limit only stops a listener that rewrites its own field from looping
@@ -224,7 +230,7 @@ class AdvancedFormController
     var before = _savedValues();
     for (var pass = 0; pass <= before.length; pass++) {
       _repeatedPass = pass > 0;
-      _restoreOnce(json);
+      _restoreOnce(draft);
       final after = _savedValues();
       if (const DeepCollectionEquality().equals(before, after)) {
         break;
@@ -232,6 +238,25 @@ class AdvancedFormController
       before = after;
     }
   }
+
+  // The draft as jsonDecode would have given it, whatever its source: a
+  // RestorationBucket, for one, gives maps as Map<Object?, Object?>, which a
+  // field holding a Map<String, dynamic> cannot take, and a codec that casts
+  // to one throws on. Maps with string keys and lists are copied, the rest is
+  // kept as it is.
+  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) =>
+      json.keys.every((key) => key is String)
+          ? <String, Object?>{
+              for (final MapEntry(:key, :value) in json.entries)
+                if (key is String) key: _valueAsDecoded(value),
+            }
+          : json;
+
+  static Object? _valueAsDecoded(Object? json) => switch (json) {
+        Map() => _asDecoded(json),
+        List() => [for (final item in json) _valueAsDecoded(item)],
+        _ => json,
+      };
 
   void _restoreOnce(Map<Object?, Object?> json) {
     for (final field in value.fields) {
