@@ -368,7 +368,7 @@ void main() {
       expect(field.isDisposed, isTrue);
     });
 
-    test('hears a reset of a section that is switched off', () {
+    test('hears a reset of a section that is switched off', () async {
       final form = Switched(AddressForm())..toggle.setValue(true);
       form.section.city.setValue('Waw');
       form.toggle.setValue(false);
@@ -376,6 +376,7 @@ void main() {
       form
         ..autosave(writes.add)
         ..resetAll();
+      await Future<void>.delayed(Duration.zero);
 
       expect(writes.last['section'], {'city': '', 'country': ''});
     });

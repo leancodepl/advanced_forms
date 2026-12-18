@@ -182,7 +182,7 @@ void main() {
       expect(form.value.validationErrors, isEmpty);
     });
 
-    test('a save made while they load does not erase the choice', () {
+    test('a save made while they load does not erase the choice', () async {
       final form = CompanyForm()
         ..restore({
           'country': 'PL',
@@ -192,6 +192,7 @@ void main() {
       form.autosave((json) => disk = json);
 
       form.note.setValue('typed while the countries load');
+      await Future<void>.delayed(Duration.zero);
 
       expect(disk['country'], 'PL');
       expect(disk['markets'], ['DE']);
@@ -244,12 +245,13 @@ void main() {
       expect(form.toJson(), jsonDecode(saved));
     });
 
-    test('removing a member reaches the autosave of the root', () {
+    test('removing a member reaches the autosave of the root', () async {
       final form = filled();
       final writes = <Map<String, Object?>>[];
       form.autosave(writes.add);
 
       form.team.removeMember(form.team.members.first);
+      await Future<void>.delayed(Duration.zero);
 
       expect(writes.last['team'], {
         'members': [

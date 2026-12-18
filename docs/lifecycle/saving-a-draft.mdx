@@ -88,6 +88,9 @@ It takes whatever `jsonDecode` returned and ignores anything that is not a draft
 `autosave` calls you with `toJson()` whenever a value anywhere in the tree changes, or a subform is added or removed.
 Call it after `restore`, otherwise reading the draft writes it back.
 
+The write comes right after the change, once everything that listens to it has run, so it holds what your relations
+changed in answer. Changes made together, such as those of `resetAll()` or `restore()`, are written once.
+
 To write less often, pass a `debounce`. The write then waits until the values have been still for that long. A write
 that is still waiting is made at once when the app leaves the foreground and when the form is disposed, so the last
 keystrokes are not lost to the wait:
@@ -352,6 +355,15 @@ a list or a number can pass the test in memory and still not come back from a st
 final saved = jsonEncode(filledForm.toJson());
 final form = OnboardingForm()..restore(jsonDecode(saved));
 expect(form.toJson(), jsonDecode(saved));
+```
+
+Without a debounce, the write comes in a microtask, so read it after an `await`:
+
+```dart
+form.autosave(writes.add);
+form.email.setValue('a');
+await Future<void>.delayed(Duration.zero);
+expect(writes.single['email'], 'a');
 ```
 
 The write on leaving the foreground needs the binding, so test it with `testWidgets`:

@@ -302,16 +302,23 @@ class AdvancedFormController
   /// Calls [save] with [toJson] whenever a value in the tree changes, and
   /// returns a function that stops it.
   ///
+  /// The write comes right after the change, in a microtask: once the
+  /// listeners of the change have run, relations included, so it holds what
+  /// they changed in answer. Changes made together, such as those of
+  /// [resetAll] or [restore], are written once. A test reads what was
+  /// written after an `await`.
+  ///
   /// [save] may be async, such as a write of a file or a request. Each write
   /// then waits for the one before it to end, so two never run at once and
   /// the newest values are written last. Values that change meanwhile are
   /// written once, right after. What [save] throws, at once or later, goes to
   /// [FlutterError.reportError].
   ///
-  /// With a [debounce], [save] waits until the values have been still for
-  /// that long. A write that is still waiting is made at once when the app
-  /// leaves the foreground and when this form is disposed, so a draft is not
-  /// lost to the wait.
+  /// With a [debounce], [save] waits instead until the values have been
+  /// still for that long, and a write that is still waiting is made at once
+  /// when the app leaves the foreground. Whatever the wait, a write that is
+  /// waiting when this form is disposed is made then, so a draft is not lost
+  /// to it.
   ///
   /// Stopping drops a waiting write instead. A write in progress cannot be
   /// dropped: the future the stop function returns completes when it has

@@ -15,6 +15,8 @@ class _Autosave with WidgetsBindingObserver {
   final FutureOr<void> Function(Map<String, Object?> json) _save;
   final Duration _debounce;
   Timer? _timer;
+  // With no debounce: a write that waits for the change in progress to end.
+  var _queued = false;
   WidgetsBinding? _observed;
   // An async save that has not finished, and the newest values, which wait
   // for it: two writes of one file or one draft never run at once.
@@ -35,7 +37,15 @@ class _Autosave with WidgetsBindingObserver {
 
   void _onValuesChanged() {
     if (_debounce == Duration.zero) {
-      _write();
+      // Not now: listeners that come after this one, such as a relation, may
+      // still change a value in answer, one a section that is off included,
+      // which no notification would bring here. A microtask runs after all
+      // of them, and after every other change made together, as in
+      // resetAll() or restore(), but before anything else can happen.
+      if (!_queued) {
+        _queued = true;
+        scheduleMicrotask(flush);
+      }
       return;
     }
     // Watched from the first waiting write on, not from the constructor: the
@@ -47,11 +57,12 @@ class _Autosave with WidgetsBindingObserver {
 
   /// Writes now if a write is waiting.
   void flush() {
-    if (_timer == null) {
+    if (_timer == null && !_queued) {
       return;
     }
     _timer?.cancel();
     _timer = null;
+    _queued = false;
     _write();
   }
 
@@ -129,6 +140,7 @@ class _Autosave with WidgetsBindingObserver {
   void detach() {
     _timer?.cancel();
     _timer = null;
+    _queued = false;
     _form.onValuesChanged.removeListener(_onValuesChanged);
     _observed?.removeObserver(this);
     _observed = null;

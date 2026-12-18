@@ -296,17 +296,76 @@ void main() {
   });
 
   group('autosave', () {
-    test('writes on every change, also from a subform', () {
+    test('writes after every change, also from a subform', () async {
       final form = OnboardingForm();
       final writes = <Map<String, Object?>>[];
       form.autosave(writes.add);
 
       form.email.setValue('a');
+      await Future<void>.delayed(Duration.zero);
       form.profile.firstName.setValue('J');
+      await Future<void>.delayed(Duration.zero);
 
       expect(writes, hasLength(2));
       expect(writes.last['email'], 'a');
       expect((writes.last['profile']! as Map)['firstName'], 'J');
+    });
+
+    test('holds what a relation changes in answer, in a section going off',
+        () async {
+      final form = SignupForm();
+      addTearDown(form.dispose);
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+      form.company.taxId.setValue('PL123');
+      await Future<void>.delayed(Duration.zero);
+
+      form.isCompany.setValue(false);
+      await Future<void>.delayed(Duration.zero);
+
+      expect((writes.last['company']! as Map)['taxId'], '');
+      expect(writes.last, form.toJson());
+    });
+
+    test('writes the changes of a reset, or of a restore, once', () async {
+      final form = filled_();
+      addTearDown(form.dispose);
+      final saved = jsonEncode(form.toJson());
+      final writes = <Map<String, Object?>>[];
+      form
+        ..autosave(writes.add)
+        ..resetAll();
+      await Future<void>.delayed(Duration.zero);
+      expect(writes.single['email'], '');
+      expect(writes.single, form.toJson());
+
+      form.restore(jsonDecode(saved));
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, hasLength(2));
+      expect(writes.last, jsonDecode(saved));
+    });
+
+    test('a change made just before dispose is written by it', () async {
+      final form = OnboardingForm();
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+      form.email.setValue('a');
+      form.dispose();
+      expect(writes.single['email'], 'a');
+
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, hasLength(1));
+    });
+
+    test('stopping drops the write of a change just made', () async {
+      final form = OnboardingForm();
+      addTearDown(form.dispose);
+      final writes = <Object?>[];
+      final stop = form.autosave(writes.add);
+      form.email.setValue('a');
+      await stop();
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, isEmpty);
     });
 
     test('works in a unit test that never started the binding', () {
@@ -395,9 +454,10 @@ void main() {
         return end.future;
       });
 
-      form.email.setValue('a');
-      form.email.setValue('ab');
-      form.email.setValue('abc');
+      for (final email in ['a', 'ab', 'abc']) {
+        form.email.setValue(email);
+        await Future<void>.delayed(Duration.zero);
+      }
       // The first is in progress; of the others, only the newest waits.
       expect(started, ['a']);
 
@@ -424,6 +484,7 @@ void main() {
       });
 
       form.email.setValue('a');
+      await Future<void>.delayed(Duration.zero);
       form.email.setValue('ab');
       await Future<void>.delayed(Duration.zero);
 
@@ -443,7 +504,9 @@ void main() {
         return end.future;
       });
       form.email.setValue('a');
+      await Future<void>.delayed(Duration.zero);
       form.email.setValue('ab');
+      await Future<void>.delayed(Duration.zero);
 
       var stopped = false;
       unawaited(stop().then((_) => stopped = true));
@@ -522,4 +585,29 @@ class OuterForm extends AdvancedFormController {
 
   final settings = SettingsForm();
   final extras = ExtrasForm();
+}
+
+// A company section that starts on, and the app's own rule: a person keeps no
+// company's tax id. The relation is added after the form wired its fields, so
+// it hears a switch after the form does.
+class SignupForm extends AdvancedFormController {
+  SignupForm() {
+    registerFields([isCompany]);
+    addSubform(
+      company,
+      jsonKey: 'company',
+      enabled: () => isCompany.fieldValue,
+    );
+    addRelation(isCompany, (on) => on, (on) {
+      if (!on) {
+        company.taxId.setValue('');
+      }
+    });
+  }
+
+  final isCompany = AdvancedBooleanFieldController<String>(
+    jsonKey: 'isCompany',
+    initialValue: true,
+  );
+  final company = CompanyForm();
 }
