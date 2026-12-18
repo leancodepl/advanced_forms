@@ -61,7 +61,7 @@ Selects take only `toJson: (option) => option.id`; an enum is saved by name with
 
 ## A list of subforms
 
-Members have no fixed keys and do not exist when a draft is read. The form that owns the list adds them without a `jsonKey` and overrides three methods: `toJson()` adds an array of `member.toJson()`, `restore()` grows or shrinks the list to the saved length and restores each member, `resetAll()` removes the members before calling `super`. `restore` must change nothing when called twice with the same JSON, and reads the draft with patterns (`if (json case {'members': final List<Object?> saved})`), not casts: an older draft may lack the key. A subform whose override throws keeps what it has, the rest is restored, and debug builds report it; an override on the form you call `restore` on throws to you.
+Members have no fixed keys and do not exist when a draft is read. The form that owns the list adds them without a `jsonKey` and overrides three methods: `toJson()` adds an array of `member.toJson()`, `restore()` grows or shrinks the list to the saved length and restores each member, `resetAll()` removes the members before calling `super`. `restore` must change nothing when called twice with the same JSON, and reads the draft with patterns (`if (json case {'members': final List<Object?> saved})`), not casts: an older draft may lack the key. A subform whose override throws keeps what it has, the rest is restored, and debug builds report it; an override on the form you call `restore` on throws to you. Both overrides call `super` (`@mustCallSuper`). A form's own `toJson()` from before drafts, such as an API request body, must be renamed (`toRequest()`), or the draft saves what it returns, a password included.
 
 ## After a restore
 

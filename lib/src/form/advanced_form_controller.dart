@@ -142,6 +142,12 @@ class AdvancedFormController
   ///
   /// Throws a [StateError] when two children of one form share a key, or a
   /// field with a key holds a value that is not JSON and has no `jsonCodec`.
+  ///
+  /// An override adds to this map, as a form that saves a list of subforms
+  /// does, so it calls `super`. A `toJson()` that builds something else, such
+  /// as the body of a request, would become what a parent form and [autosave]
+  /// save, a password included: give it another name.
+  @mustCallSuper
   Map<String, Object?> toJson() {
     final json = <String, Object?>{};
     void put(String key, Object? value) {
@@ -213,7 +219,9 @@ class AdvancedFormController
   /// reactions to a restored value: when a relation clears a field that was
   /// already put back, the values are read again until nothing changes. A
   /// subclass that overrides this must therefore do the same thing when it is
-  /// called twice with the same [json].
+  /// called twice with the same [json]. It calls `super`, which puts back the
+  /// fields and subforms.
+  @mustCallSuper
   void restore(Object? json) {
     if (json is! Map || isDisposed) {
       return;

@@ -320,6 +320,10 @@ or hold something else under it. If the override of a subform throws all the sam
 rest of the form is still restored, and in a debug build the error goes to `FlutterError.reportError`. An override on
 the form you call `restore` on yourself is your own code, so what it throws reaches you.
 
+Both overrides call `super`, which saves and puts back the fields and subforms, and the analyzer warns about one that
+does not. A `toJson()` your form had before drafts came, such as the body of a request to your API, is such an override:
+give it another name, or a parent form and `autosave` save what it returns, a password included.
+
 ## Drafts get old
 
 A draft can be older than the app that reads it, so `restore` never throws over it:
