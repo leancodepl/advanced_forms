@@ -60,6 +60,26 @@ class Switched<F extends AdvancedFormController>
   final toggle = AdvancedBooleanFieldController<String>(jsonKey: 'toggle');
 }
 
+class Outer<F extends AdvancedFormController> extends AdvancedFormController {
+  Outer(this.inner) {
+    addSubform(inner, jsonKey: 'inner');
+  }
+
+  final F inner;
+}
+
+// The chain goes on above its section: a change of a clears d.
+class ChainAbove extends AdvancedFormController {
+  ChainAbove() {
+    registerFields([d]);
+    addSubform(chain, jsonKey: 'chain');
+    addRelation(chain.a, (value) => value, (_) => d.prefill(''));
+  }
+
+  final d = AdvancedTextFieldController<String>(jsonKey: 'd');
+  final chain = ChainForm();
+}
+
 void main() {
   test('values kept around setOptions survive a resetting relation', () {
     final form = LateCountryForm()
@@ -250,6 +270,40 @@ void main() {
           'section': {'a': '1', 'b': '2', 'c': '3'},
         });
       expect(form.section.toJson(), {'a': '1', 'b': '2', 'c': '3'});
+    });
+
+    test('through a chain of relations two sections down', () {
+      final form = Outer(Outer(ChainForm()))
+        ..restore({
+          'inner': {
+            'inner': {'a': '1', 'b': '2', 'c': '3'},
+          },
+        });
+      expect(form.inner.inner.toJson(), {'a': '1', 'b': '2', 'c': '3'});
+    });
+
+    test('through a chain that goes on in the form above the section', () {
+      final draft = {
+        'd': '4',
+        'chain': {'a': '1', 'b': '2', 'c': '3'},
+      };
+      final form = ChainAbove()..restore(draft);
+      expect(form.toJson(), draft);
+    });
+
+    test('in two sections that use the same keys', () {
+      final form = AdvancedFormController();
+      final billing = AddressForm();
+      final shipping = AddressForm();
+      form
+        ..addSubform(billing, jsonKey: 'billing')
+        ..addSubform(shipping, jsonKey: 'shipping')
+        ..restore({
+          'billing': {'city': 'Waw', 'country': 'PL'},
+          'shipping': {'city': 'Berlin', 'country': 'DE'},
+        });
+      expect(billing.toJson(), {'city': 'Waw', 'country': 'PL'});
+      expect(shipping.toJson(), {'city': 'Berlin', 'country': 'DE'});
     });
 
     test('for another form restored from a listener of this one', () {

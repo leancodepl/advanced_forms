@@ -215,8 +215,9 @@ class AdvancedFormController
       return;
     }
 
-    // One pass per field is enough for any chain of relations; the limit only
-    // stops a listener that rewrites its own field from looping forever.
+    // One pass per field in the tree is enough for any chain of relations; the
+    // limit only stops a listener that rewrites its own field from looping
+    // forever.
     var before = _savedValues();
     for (var pass = 0; pass <= before.length; pass++) {
       _repeatedPass = pass > 0;
@@ -277,12 +278,13 @@ class AdvancedFormController
   }
 
   // Every value restore() may write or the app's listeners may change in
-  // answer: this tree's fields, and those of saved sections that are switched
-  // off, which the tree does not listen to.
+  // answer, flat, so that its length counts the fields: this tree's fields,
+  // and those of saved sections that are switched off, which the tree does
+  // not listen to.
   List<Object?> _savedValues() => [
         for (final field in value.fields) field.fieldValue,
         for (final subform in {...value.subforms, ..._subformKeys.keys})
-          subform._savedValues(),
+          ...subform._savedValues(),
       ];
 
   /// Calls [save] with [toJson] whenever a value in the tree changes, and
