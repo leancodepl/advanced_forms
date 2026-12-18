@@ -228,6 +228,9 @@ final country = AdvancedSingleSelectFieldController<Country, MyError>(
 );
 ```
 
+Options that are not JSON themselves, such as a class from your API, need that `toJson`. Without it the field is
+refused when it is saved, with a `StateError` that names it, before any option is picked.
+
 The list may arrive later. While `options` is empty, a restored choice waits for it: it is selected by the first
 `setOptions` that brings a list, and it is what `toJson()` returns until then, so a save made while the list loads
 does not erase it. `reset()` and any new value forget it.

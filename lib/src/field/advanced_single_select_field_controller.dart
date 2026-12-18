@@ -100,13 +100,40 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
         null => option is Enum ? option.name : option,
       };
 
+  /// The selected option as JSON: what `toJson` makes of it, an enum's name,
+  /// or the option itself.
+  ///
+  /// Throws a [StateError] when the options are not JSON themselves, such as
+  /// a class from an API, and no `toJson` was given. The type decides, not
+  /// the value, so the mistake shows before an option is picked.
   @override
-  Object? toJson() =>
-      _awaitingOptions ??
-      switch (fieldValue) {
-        null => null,
-        final option => _encode(option),
-      };
+  Object? toJson() {
+    if (_optionToJson == null && !_optionsCanBeJson) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
+        'which are not JSON. Give the field a toJson that turns one option '
+        'into JSON, such as its id.',
+      );
+    }
+    return _awaitingOptions ??
+        switch (fieldValue) {
+          null => null,
+          final option => _encode(option),
+        };
+  }
+
+  // Whether an option is JSON as it is saved without a toJson: a text, a
+  // number, a boolean, an enum (saved by name), a list or a map. A type as
+  // wide as Object can only be told by its value, which the form checks
+  // when it saves.
+  bool get _optionsCanBeJson =>
+      <V>[] is List<String?> ||
+      <V>[] is List<num?> ||
+      <V>[] is List<bool?> ||
+      <V>[] is List<Enum?> ||
+      <V>[] is List<List<Object?>?> ||
+      <V>[] is List<Map<String, Object?>?> ||
+      <String>[] is List<V>;
 
   /// Selects the option that [toJson] saved, with [prefill]. An option that is
   /// no longer in [options] is skipped.

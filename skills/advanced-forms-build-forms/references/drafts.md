@@ -57,7 +57,7 @@ class _DateDecoder extends Converter<Object?, DateTime?> {
 
 A field class of your own overrides `Object? toJson()` and `void restore(Object? json)` instead; `restore` ends in `prefill` and must forward `super.jsonKey` in its constructor. `restore` and the codec may run more than once, so no side effects.
 
-Selects take only `toJson: (option) => option.id`; an enum is saved by name without it. `restore` looks the saved option up in `options`. While `options` is empty the choice waits for the first `setOptions` that brings a list, and stays in `toJson()` meanwhile. If a relation resets another field when that choice is selected, keep the values around the call: `final before = form.toJson(); field.setOptions(list); form.restore(before);`.
+Selects take only `toJson: (option) => option.id`; an enum is saved by name without it, and options of a class must have it, or `toJson()` and `autosave` throw before any option is picked. `restore` looks the saved option up in `options`. While `options` is empty the choice waits for the first `setOptions` that brings a list, and stays in `toJson()` meanwhile. If a relation resets another field when that choice is selected, keep the values around the call: `final before = form.toJson(); field.setOptions(list); form.restore(before);`.
 
 ## A list of subforms
 

@@ -98,9 +98,35 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
         null => option is Enum ? option.name : option,
       };
 
+  /// The selected options as a JSON list: what `toJson` makes of each, an
+  /// enum's name, or the option itself.
+  ///
+  /// Throws a [StateError] when the options are not JSON themselves, such as
+  /// a class from an API, and no `toJson` was given. The type decides, not
+  /// the value, so the mistake shows before an option is picked.
   @override
-  Object? toJson() =>
-      _awaitingOptions ?? [for (final option in fieldValue) _encode(option)];
+  Object? toJson() {
+    if (_optionToJson == null && !_optionsCanBeJson) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
+        'which are not JSON. Give the field a toJson that turns one option '
+        'into JSON, such as its id.',
+      );
+    }
+    return _awaitingOptions ??
+        [for (final option in fieldValue) _encode(option)];
+  }
+
+  // Whether an option is JSON as it is saved without a toJson. See the
+  // single select.
+  bool get _optionsCanBeJson =>
+      <V>[] is List<String?> ||
+      <V>[] is List<num?> ||
+      <V>[] is List<bool?> ||
+      <V>[] is List<Enum?> ||
+      <V>[] is List<List<Object?>?> ||
+      <V>[] is List<Map<String, Object?>?> ||
+      <String>[] is List<V>;
 
   /// Selects the options that [toJson] saved, with [prefill]. Options that are
   /// no longer in [options] are skipped.

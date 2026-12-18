@@ -13,6 +13,11 @@ class Money {
   final int cents;
 }
 
+class Office {
+  const Office(this.id); // an option from an API: a class, not JSON
+  final String id;
+}
+
 AdvancedSingleSelectFieldController<String, String> country({
   String? initialValue,
 }) =>
@@ -119,6 +124,60 @@ void main() {
       );
       final form = AdvancedFormController()..registerFields([rate]);
       expect(form.toJson, throwsStateError);
+    });
+
+    test('a select of a class without toJson is refused, picked or not', () {
+      final office = AdvancedSingleSelectFieldController<Office, String>(
+        jsonKey: 'office',
+        initialValue: null,
+        options: const [],
+      );
+      final offices = AdvancedMultiSelectFieldController<Office, String>(
+        jsonKey: 'offices',
+        initialValue: const {},
+        options: const [],
+      );
+      for (final field in <AdvancedFieldController<Object?, String>>[
+        office,
+        offices,
+      ]) {
+        expect(
+          field.toJson,
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              allOf(
+                contains('"${field.jsonKey}"'),
+                contains('Office'),
+                contains('toJson'),
+              ),
+            ),
+          ),
+        );
+      }
+      // Caught when autosave starts, not when the first office is picked.
+      final form = AdvancedFormController()..registerFields([office]);
+      expect(() => form.autosave((_) {}), throwsStateError);
+    });
+
+    test('a select of a class saves with a toJson, one of Object as it is', () {
+      final office = AdvancedSingleSelectFieldController<Office, String>(
+        jsonKey: 'office',
+        initialValue: const Office('waw'),
+        options: const [Office('waw')],
+        toJson: (office) => office.id,
+      );
+      final tags = AdvancedMultiSelectFieldController<Object, String>(
+        jsonKey: 'tags',
+        initialValue: const {'new', 7},
+        options: const ['new', 7],
+      );
+      final form = AdvancedFormController()..registerFields([office, tags]);
+      expect(form.toJson(), {
+        'office': 'waw',
+        'tags': ['new', 7],
+      });
     });
   });
 

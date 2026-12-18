@@ -160,7 +160,8 @@ class AdvancedFormController
         if (!_isJson(fieldJson)) {
           throw StateError(
             'Field "$key" holds a ${field.fieldValue.runtimeType}, which is '
-            'not JSON. Give the field a jsonCodec.',
+            'not JSON. Give the field a jsonCodec, or a toJson for one '
+            'option if it is a select.',
           );
         }
         put(key, fieldJson);
