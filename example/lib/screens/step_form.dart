@@ -410,7 +410,7 @@ class StepFormController extends AdvancedFormController {
   final SharedPreferences? _preferences;
   // Null once the form is sent: the draft is gone, and nothing may write it
   // back.
-  VoidCallback? _stopAutosave;
+  Future<void> Function()? _stopAutosave;
 
   // A draft that cannot be read is no draft: the form opens empty.
   Object? _readDraft() {
@@ -488,8 +488,11 @@ class StepFormController extends AdvancedFormController {
 
       await Future<void>.delayed(const Duration(milliseconds: 500));
       // Stopped first: otherwise disposing the form writes the draft back.
-      _stopAutosave?.call();
+      // Dropped before the await, so a step change meanwhile writes nothing,
+      // and awaited, so a write in progress lands before the delete.
+      final stopAutosave = _stopAutosave;
       _stopAutosave = null;
+      await stopAutosave?.call();
       await _preferences?.remove(_draftKey);
       return true;
     } finally {

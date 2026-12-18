@@ -1,5 +1,7 @@
 // A multi-step onboarding form that survives an app restart.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter/widgets.dart';
@@ -374,10 +376,119 @@ void main() {
         debounce: const Duration(seconds: 1),
       );
       form.email.setValue('a');
-      stop();
+      await stop();
       form.dispose();
       await t.pump(const Duration(seconds: 2));
       expect(writes, isEmpty);
+    });
+
+    test('an async save writes one at a time, the newest values last',
+        () async {
+      final form = OnboardingForm();
+      addTearDown(form.dispose);
+      final started = <Object?>[];
+      final ends = <Completer<void>>[];
+      form.autosave((json) {
+        started.add(json['email']);
+        final end = Completer<void>();
+        ends.add(end);
+        return end.future;
+      });
+
+      form.email.setValue('a');
+      form.email.setValue('ab');
+      form.email.setValue('abc');
+      // The first is in progress; of the others, only the newest waits.
+      expect(started, ['a']);
+
+      ends.single.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(started, ['a', 'abc']);
+    });
+
+    test('what an async save throws is reported, and the next write goes on',
+        () async {
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
+      final form = OnboardingForm();
+      addTearDown(form.dispose);
+      final written = <Object?>[];
+      form.autosave((json) async {
+        await null;
+        if (json['email'] == 'a') {
+          throw const FileSystemException('disk full');
+        }
+        written.add(json['email']);
+      });
+
+      form.email.setValue('a');
+      form.email.setValue('ab');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(reported.single.exception, isA<FileSystemException>());
+      expect(reported.single.library, 'advanced_forms');
+      expect(written, ['ab']);
+    });
+
+    test('stopping drops a waiting write and waits for the one in progress',
+        () async {
+      final form = OnboardingForm();
+      addTearDown(form.dispose);
+      final started = <Object?>[];
+      final end = Completer<void>();
+      final stop = form.autosave((json) {
+        started.add(json['email']);
+        return end.future;
+      });
+      form.email.setValue('a');
+      form.email.setValue('ab');
+
+      var stopped = false;
+      unawaited(stop().then((_) => stopped = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(stopped, isFalse);
+
+      end.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(stopped, isTrue);
+      expect(started, ['a']);
+    });
+
+    testWidgets('a write waiting on dispose lands after the one in progress', (
+      t,
+    ) async {
+      final form = OnboardingForm();
+      final started = <Object?>[];
+      final ends = <Completer<void>>[];
+      final stop = form.autosave(
+        (json) {
+          started.add(json['email']);
+          final end = Completer<void>();
+          ends.add(end);
+          return end.future;
+        },
+        debounce: const Duration(milliseconds: 300),
+      );
+      form.email.setValue('a');
+      await t.pump(const Duration(milliseconds: 300));
+      form.email.setValue('ab');
+      form.dispose();
+      expect(started, ['a']);
+
+      ends.single.complete();
+      await t.pump();
+      expect(started, ['a', 'ab']);
+
+      // The stop function waits for that last write too.
+      var stopped = false;
+      unawaited(stop().then((_) => stopped = true));
+      await t.pump();
+      expect(stopped, isFalse);
+      ends.last.complete();
+      await t.pump();
+      expect(stopped, isTrue);
     });
   });
 }

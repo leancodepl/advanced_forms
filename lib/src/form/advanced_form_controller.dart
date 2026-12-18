@@ -290,11 +290,21 @@ class AdvancedFormController
   /// Calls [save] with [toJson] whenever a value in the tree changes, and
   /// returns a function that stops it.
   ///
+  /// [save] may be async, such as a write of a file or a request. Each write
+  /// then waits for the one before it to end, so two never run at once and
+  /// the newest values are written last. Values that change meanwhile are
+  /// written once, right after. What [save] throws, at once or later, goes to
+  /// [FlutterError.reportError].
+  ///
   /// With a [debounce], [save] waits until the values have been still for
   /// that long. A write that is still waiting is made at once when the app
   /// leaves the foreground and when this form is disposed, so a draft is not
-  /// lost to the wait. Stopping drops it instead: stop before deleting the
-  /// draft of a form that was just submitted.
+  /// lost to the wait.
+  ///
+  /// Stopping drops a waiting write instead. A write in progress cannot be
+  /// dropped: the future the stop function returns completes when it has
+  /// ended. Before deleting the draft of a form that was just submitted,
+  /// stop and await that future.
   ///
   /// ```dart
   /// final stopAutosave = form.autosave(
@@ -305,8 +315,8 @@ class AdvancedFormController
   ///
   /// Throws a [StateError] if this form has already been disposed, and
   /// whatever [toJson] throws for this form as it is now.
-  VoidCallback autosave(
-    void Function(Map<String, Object?> json) save, {
+  Future<void> Function() autosave(
+    FutureOr<void> Function(Map<String, Object?> json) save, {
     Duration debounce = Duration.zero,
   }) {
     if (isDisposed) {
@@ -322,8 +332,11 @@ class AdvancedFormController
     _autosaves.add(autosave);
     return () {
       if (_autosaves.remove(autosave)) {
-        autosave.stop();
+        return autosave.stop();
       }
+      // Stopped already, or by dispose(), whose last write may still be in
+      // progress.
+      return autosave.idle;
     };
   }
 
@@ -579,9 +592,11 @@ class AdvancedFormController
     // While the fields still hold their values.
     // A copy: the save callback may stop this autosave or start another.
     for (final autosave in _autosaves.toList()) {
+      // Detached, not stopped: values that wait for a write in progress are
+      // the form's last, and are still written after it.
       autosave
         ..flush()
-        ..stop();
+        ..detach();
     }
     _autosaves.clear();
     _isDisposed = true;

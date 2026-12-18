@@ -62,7 +62,7 @@ class Onboarding {
   static const _key = 'onboarding-draft';
   final SharedPreferences _prefs;
   final form = OnboardingForm();
-  VoidCallback? _stopAutosave;
+  Future<void> Function()? _stopAutosave;
 
   // A string that cannot be read is no draft.
   Object? _readDraft() {
@@ -96,6 +96,10 @@ keystrokes are not lost to the wait:
 form.autosave(_writeDraft, debounce: const Duration(milliseconds: 300));
 ```
 
+The write may be async, such as a file or a request to your server. Each write then waits for the one before it to end,
+so two never run at once and the newest values are written last. Values that change meanwhile are written once, right
+after. Whatever it throws, at once or later, goes to `FlutterError.reportError`.
+
 ### State that is not in the form
 
 The step of a wizard is navigation, not a field. Save it next to the form's values, and save when it changes, because
@@ -123,26 +127,30 @@ Read the two separately, as above, so that a draft without a step still fills th
 
 ### Deleting the draft
 
-The function `autosave` returns stops it and drops a write that is still waiting. Stop before you delete the draft,
-otherwise the waiting write, or the one made when the form is disposed, puts it back.
+The function `autosave` returns stops it and drops a write that is still waiting. A write that has already started
+cannot be dropped, so the function returns a `Future` that completes when it has ended. Stop, and await it, before you
+delete the draft. Otherwise the waiting write, the one in progress, or the one made when the form is disposed puts the
+draft back.
 
 It stops only the writes of `autosave`. A write of your own, such as the step's above, goes on, and a Back tapped after
-the submit would bring the whole draft back. So drop the function once you have called it, and write only while you
-still have it:
+the submit would bring the whole draft back. So drop the function when you call it, and write only while you still
+have it:
 
 ```dart
 Future<void> submit() async {
   if (!await form.validate()) return;
   await api.register(...);
-  _stopAutosave?.call();
+  final stop = _stopAutosave;
   _stopAutosave = null; // goTo stops writing too
+  await stop?.call(); // a write in progress lands first
   await _prefs.remove(_key);
 }
 
 Future<void> startOver() async {
-  _stopAutosave?.call(); // every reset value is a change
+  final stopped = _stopAutosave?.call(); // every reset value is a change
   form.resetAll();
   _stopAutosave = form.autosave(_writeDraft);
+  await stopped;
   await _prefs.remove(_key);
 }
 ```
