@@ -64,6 +64,26 @@ void main() {
     expect(preferences.getString('step-form-draft'), isNull);
   });
 
+  testWidgets('walking back after a submit does not bring the draft back', (
+    tester,
+  ) async {
+    final form = StepFormController(preferences: preferences);
+    addTearDown(form.dispose);
+    form.account.email.setValue('jane@email.com');
+    form.account.password.setValue('supersecret');
+    await tester.runAsync(form.next); // async email check
+    form.address.country.select(Country.spain);
+    form.address.city.setValue('Madrid');
+    await tester.runAsync(form.next);
+    form.confirm.acceptTerms.setValue(true);
+
+    expect(await tester.runAsync(form.submit), isTrue);
+    form.back();
+
+    expect(form.currentStep, form.address);
+    expect(preferences.getString('step-form-draft'), isNull);
+  });
+
   testWidgets('the screen reads the draft from the preferences above it', (
     tester,
   ) async {

@@ -62,7 +62,7 @@ class Onboarding {
   static const _key = 'onboarding-draft';
   final SharedPreferences _prefs;
   final form = OnboardingForm();
-  late VoidCallback _stopAutosave;
+  VoidCallback? _stopAutosave;
 
   // A string that cannot be read is no draft.
   Object? _readDraft() {
@@ -109,7 +109,8 @@ void _writeDraft(Map<String, Object?> json) =>
 
 void goTo(int value) {
   step.value = value;
-  _writeDraft(form.toJson());
+  // Not once the draft is deleted: see below.
+  if (_stopAutosave != null) _writeDraft(form.toJson());
 }
 
 // reading it back, in the constructor
@@ -125,16 +126,21 @@ Read the two separately, as above, so that a draft without a step still fills th
 The function `autosave` returns stops it and drops a write that is still waiting. Stop before you delete the draft,
 otherwise the waiting write, or the one made when the form is disposed, puts it back.
 
+It stops only the writes of `autosave`. A write of your own, such as the step's above, goes on, and a Back tapped after
+the submit would bring the whole draft back. So drop the function once you have called it, and write only while you
+still have it:
+
 ```dart
 Future<void> submit() async {
   if (!await form.validate()) return;
   await api.register(...);
-  _stopAutosave();
+  _stopAutosave?.call();
+  _stopAutosave = null; // goTo stops writing too
   await _prefs.remove(_key);
 }
 
 Future<void> startOver() async {
-  _stopAutosave(); // every reset value is a change
+  _stopAutosave?.call(); // every reset value is a change
   form.resetAll();
   _stopAutosave = form.autosave(_writeDraft);
   await _prefs.remove(_key);

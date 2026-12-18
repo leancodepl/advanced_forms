@@ -408,7 +408,9 @@ class StepFormController extends AdvancedFormController {
   static const _draftKey = 'step-form-draft';
   // Null in tests that are not about the draft.
   final SharedPreferences? _preferences;
-  late final VoidCallback _stopAutosave;
+  // Null once the form is sent: the draft is gone, and nothing may write it
+  // back.
+  VoidCallback? _stopAutosave;
 
   // A draft that cannot be read is no draft: the form opens empty.
   Object? _readDraft() {
@@ -486,7 +488,8 @@ class StepFormController extends AdvancedFormController {
 
       await Future<void>.delayed(const Duration(milliseconds: 500));
       // Stopped first: otherwise disposing the form writes the draft back.
-      _stopAutosave();
+      _stopAutosave?.call();
+      _stopAutosave = null;
       await _preferences?.remove(_draftKey);
       return true;
     } finally {
@@ -497,7 +500,11 @@ class StepFormController extends AdvancedFormController {
   void _goTo(int index) {
     if (index >= 0 && index < _activeSteps.length && index != _currentIndex) {
       _currentIndex = index;
-      _saveDraft(toJson());
+      // Navigation is not a field, so autosave does not hear it. Stopping
+      // autosave does not stop this write, hence the check.
+      if (_stopAutosave != null) {
+        _saveDraft(toJson());
+      }
       notifyListeners();
     }
   }
