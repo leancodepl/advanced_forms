@@ -11,7 +11,9 @@ AI-Provenance:
 
 A long form, such as an onboarding over several screens, should still be filled in when the user comes back after the
 system killed the app. The package does not store anything. It gives you the values as JSON and takes them back; you
-keep the string in `shared_preferences`, a file, a database, or on your server.
+keep the string in `shared_preferences`, a file, a database, or on your server. Flutter's state restoration brings a
+screen back too, but only after the system killed the app in the background; [With Flutter's state
+restoration](#with-flutters-state-restoration) says how the two differ.
 
 ## Say what should be saved
 
@@ -351,6 +353,52 @@ when you call it, and reports rather than throws when it happens later.
 - **`wasModified` is true** when the restored values of the attached fields differ from the form's initial values, and
   `resetAll()` goes back to those initial values, not to the draft.
 - **Read-only fields are left alone**, as with `prefill`.
+
+## With Flutter's state restoration
+
+Flutter's own state restoration brings a screen back as it was when the system killed the app in the background. It is
+not a draft, and a form can have both:
+
+- **Restoration data is dropped** when the user closes the app or the phone restarts. A draft stays until you delete it.
+- **Restoration data is kept by the system** and should stay small. A draft is kept wherever you put it.
+- **Restoration brings back the screen too**, if the app restores its routes. A draft brings back only the values.
+
+`restore` on a form puts back a draft; it is not Flutter's `restoreState`. To keep the values of a form in the
+restoration data, register a `RestorableFormValues` in `restoreState`:
+
+```dart
+class _SignUpScreenState extends State<SignUpScreen> with RestorationMixin {
+  final form = SignUpForm();
+  late final _values = RestorableFormValues(form);
+
+  @override
+  String get restorationId => 'sign-up';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) =>
+      registerForRestoration(_values, 'form');
+
+  @override
+  void dispose() {
+    _values.dispose();
+    form.dispose();
+    super.dispose();
+  }
+
+  // build: TextField(controller: form.email.textController), …
+}
+```
+
+It keeps what `toJson()` gives, so a field without a `jsonKey` is not kept, and it writes after every change. Do not
+wrap the form in a `RestorableChangeNotifier` instead: the form notifies its own listeners when its state changes, such
+as `wasModified`, not on every value, so most of what the user typed would be lost.
+
+The screen comes back only if the app restores its way to it: give `MaterialApp` a `restorationScopeId`, and open the
+screen with `Navigator.restorablePush`, whose route builder is a top-level function annotated with
+`@pragma('vm:entry-point')`.
+
+Test it with `tester.restartAndRestore()` under a `RootRestorationScope`. On Android, by hand: put the app in the
+background, run `adb shell am kill` with the app's package name, and open the app again.
 
 ## Testing it
 
