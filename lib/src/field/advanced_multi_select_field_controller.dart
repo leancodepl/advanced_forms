@@ -101,6 +101,10 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   /// The selected options as a JSON list: what `toJson` makes of each, an
   /// enum's name, or the option itself.
   ///
+  /// They are listed in the order of [options], whatever order they were
+  /// picked in, as [restore] selects them, so a restored field gives back the
+  /// list it was restored from. A value that is not in [options] comes last.
+  ///
   /// Throws a [StateError] when the options are not JSON themselves, such as
   /// a class from an API, and no `toJson` was given. The type decides, not
   /// the value, so the mistake shows before an option is picked.
@@ -114,7 +118,12 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
       );
     }
     return _awaitingOptions ??
-        [for (final option in fieldValue) _encode(option)];
+        [
+          for (final option in options)
+            if (fieldValue.contains(option)) _encode(option),
+          for (final option in fieldValue)
+            if (!options.contains(option)) _encode(option),
+        ];
   }
 
   // Whether an option is JSON as it is saved without a toJson. See the

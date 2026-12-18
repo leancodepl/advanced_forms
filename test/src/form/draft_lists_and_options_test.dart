@@ -15,6 +15,21 @@ class Country {
 
 const poland = Country('PL', 'Poland');
 const germany = Country('DE', 'Germany');
+const france = Country('FR', 'France');
+
+class MarketsForm extends AdvancedFormController {
+  MarketsForm({Set<Country> initialValue = const {}})
+      : markets = AdvancedMultiSelectFieldController<Country, String>(
+          jsonKey: 'markets',
+          initialValue: initialValue,
+          options: const [poland, germany],
+          toJson: (country) => country.code,
+        ) {
+    registerFields([markets]);
+  }
+
+  final AdvancedMultiSelectFieldController<Country, String> markets;
+}
 
 class CompanyForm extends AdvancedFormController {
   CompanyForm() {
@@ -212,6 +227,52 @@ void main() {
         ..resetAll()
         ..country.setOptions(const [poland, germany]);
       expect(form.country.fieldValue, isNull);
+    });
+  });
+
+  group('a multi-select', () {
+    test('lists its options in the order of options, as they were picked', () {
+      final pickedLast = MarketsForm()
+        ..markets.addValue(germany)
+        ..markets.addValue(poland);
+      final pickedFirst = MarketsForm()
+        ..markets.addValue(poland)
+        ..markets.addValue(germany);
+      expect(pickedLast.toJson(), {
+        'markets': ['PL', 'DE'],
+      });
+      expect(pickedFirst.toJson(), pickedLast.toJson());
+    });
+
+    test('lists a value that is not in options last', () {
+      final form = MarketsForm()..markets.setValue({france, poland});
+      expect(form.toJson(), {
+        'markets': ['PL', 'FR'],
+      });
+    });
+
+    test('comes back as it was saved, picked in any order', () {
+      final filled = MarketsForm()
+        ..markets.addValue(germany)
+        ..markets.addValue(poland);
+      final saved = jsonEncode(filled.toJson());
+      final form = MarketsForm()..restore(jsonDecode(saved));
+      expect(form.toJson(), jsonDecode(saved));
+    });
+
+    test(
+        'comes back as it was saved over the same options held in another '
+        'order', () {
+      // Picked again, so the field holds them in another order than the
+      // initial value, which a restore cannot change: as a set, the value is
+      // the same.
+      final filled = MarketsForm(initialValue: {poland, germany})
+        ..markets.removeValue(poland)
+        ..markets.addValue(poland);
+      final saved = jsonEncode(filled.toJson());
+      final form = MarketsForm(initialValue: {poland, germany})
+        ..restore(jsonDecode(saved));
+      expect(form.toJson(), jsonDecode(saved));
     });
   });
 
