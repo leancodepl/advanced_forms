@@ -310,6 +310,11 @@ class TeamForm extends AdvancedFormController {
 Write an overridden `restore` so that calling it twice with the same JSON changes nothing the second time, as above.
 The form reads a draft again when the app's own relations changed a value that was already put back.
 
+Read the draft with patterns, as above, rather than casts: a draft from an older version of the app may lack the key,
+or hold something else under it. If the override of a subform throws all the same, that subform keeps what it has, the
+rest of the form is still restored, and in a debug build the error goes to `FlutterError.reportError`. An override on
+the form you call `restore` on yourself is your own code, so what it throws reaches you.
+
 ## Drafts get old
 
 A draft can be older than the app that reads it, so `restore` never throws over it:

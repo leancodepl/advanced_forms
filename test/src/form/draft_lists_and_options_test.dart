@@ -133,6 +133,26 @@ class WizardForm extends AdvancedFormController {
   final invoice = MemberForm();
 }
 
+/// A list owner written as many apps would: it casts, trusting the draft to
+/// be of this version, so a draft from before the list existed makes it
+/// throw.
+class CastingTeamForm extends AdvancedFormController {
+  CastingTeamForm() {
+    registerFields([lead]);
+  }
+
+  final lead = AdvancedTextFieldController<String>(jsonKey: 'lead');
+  final names = <String>[];
+
+  @override
+  void restore(Object? json) {
+    super.restore(json);
+    names
+      ..clear()
+      ..addAll(((json! as Map)['members'] as List).cast<String>());
+  }
+}
+
 class UriField extends AdvancedFieldController<Uri?, String> {
   UriField({super.jsonKey}) : super(initialValue: null);
 
@@ -310,6 +330,34 @@ void main() {
       expect(uri.fieldValue, isNull);
       expect(other.fieldValue, 'kept');
       expect(reported.single.context.toString(), contains('"uri"'));
+    });
+
+    test('a subform of your own that throws does not stop the others', () {
+      final title = AdvancedTextFieldController<String>(jsonKey: 'title');
+      final team = CastingTeamForm();
+      final contact = MemberForm();
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
+
+      // A draft from before the team had members.
+      AdvancedFormController()
+        ..registerFields([title])
+        ..addSubform(team, jsonKey: 'team')
+        ..addSubform(contact, jsonKey: 'contact')
+        ..restore({
+          'title': 'Launch',
+          'team': {'lead': 'Ola'},
+          'contact': {'fullName': 'Jan'},
+        });
+
+      expect(title.fieldValue, 'Launch');
+      // Put back before the override threw.
+      expect(team.lead.fieldValue, 'Ola');
+      expect(contact.fullName.fieldValue, 'Jan');
+      // Once, though the values changed and the draft was read again.
+      expect(reported.single.context.toString(), contains('"team"'));
     });
 
     test('read-only fields are left alone', () {

@@ -199,7 +199,10 @@ class AdvancedFormController
   /// Saved data can be older than the app, so this never throws over it.
   /// Anything that is not a map is ignored, and so is a key the form no
   /// longer has. A field whose key is missing, or whose value no longer fits,
-  /// keeps what it has.
+  /// keeps what it has. So does a field or a subform whose own restore
+  /// throws, and in a debug build the error goes to
+  /// [FlutterError.reportError]. An override of this method on the form you
+  /// call it on is your own code: what it throws reaches you.
   ///
   /// The order of fields does not matter, and neither do the app's own
   /// reactions to a restored value: when a relation clears a field that was
@@ -246,20 +249,7 @@ class AdvancedFormController
         }
         field.restore(json[key]);
       } catch (err, st) {
-        // Reported in debug builds only, where it is more likely a mistake
-        // in the codec than an old draft.
-        if (kDebugMode && !_repeatedPass) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: err,
-              stack: st,
-              library: 'advanced_forms',
-              context: ErrorDescription(
-                'restoring field "$key" from the saved value ${json[key]}',
-              ),
-            ),
-          );
-        }
+        _reportSkipped(err, st, 'field "$key"', json[key]);
       }
     }
     for (final MapEntry(key: subform, value: key)
@@ -268,12 +258,34 @@ class AdvancedFormController
         subform
           .._restoringInParent = true
           .._repeatedPass = _repeatedPass;
+        // An override of restore() that could not read its saved section,
+        // which then keeps what it has, as a field does.
         try {
           subform.restore(json[key]);
+        } catch (err, st) {
+          _reportSkipped(err, st, 'subform "$key"', json[key]);
         } finally {
           subform._restoringInParent = false;
         }
       }
+    }
+  }
+
+  // Reported in debug builds only, where a throw is more likely a mistake in
+  // a codec or an override than an old draft, and once rather than on every
+  // pass.
+  void _reportSkipped(Object err, StackTrace st, String what, Object? saved) {
+    if (kDebugMode && !_repeatedPass) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: err,
+          stack: st,
+          library: 'advanced_forms',
+          context: ErrorDescription(
+            'restoring $what from the saved value $saved',
+          ),
+        ),
+      );
     }
   }
 
