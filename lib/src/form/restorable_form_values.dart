@@ -31,13 +31,13 @@ import 'package:flutter/widgets.dart';
 /// }
 /// ```
 ///
-/// What is kept is the form's [AdvancedFormController.toJson]: the fields with
-/// a `jsonKey` and the subforms added with one, so a field without a key, such
-/// as a password, is not. They are written to the restoration data after every
-/// change, once the listeners of the change have run, as
+/// What is kept is the form's [AdvancedFormController.valuesToJson]: the fields
+/// with a `jsonKey` and the subforms added with one, so a field without a key,
+/// such as a password, is not. They are written to the restoration data after
+/// every change, once the listeners of the change have run, as
 /// [AdvancedFormController.autosave] writes them. Flutter sends them to the
-/// engine at the end of the next frame, as it sends a `TextField`'s text, or
-/// at once when no frame is coming.
+/// engine at the end of the next frame, as it sends a `TextField`'s text, or at
+/// once when no frame is coming.
 ///
 /// Not a [RestorableChangeNotifier] over the form: the form notifies its own
 /// listeners when its state changes, not on every value, so only some changes
@@ -70,18 +70,18 @@ class RestorableFormValues extends RestorableProperty<Object?> {
   Object? fromPrimitives(Object? data) => data;
 
   @override
-  Object? toPrimitives() => form.toJson();
+  Object? toPrimitives() => form.valuesToJson();
 
   @override
   void initWithValue(Object? value) {
     if (_initial case final initial?) {
       // Registered again: the engine sent other data, which may lack keys
       // that the form has values for.
-      form.restore(initial);
+      form.restoreValues(initial);
     } else {
-      _initial = form.toJson();
+      _initial = form.valuesToJson();
     }
-    form.restore(value);
+    form.restoreValues(value);
     _stopAutosave ??= form.autosave((_) {
       notifyListeners();
       // The restoration data goes to the engine at the end of a frame, and

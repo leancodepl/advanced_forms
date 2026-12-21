@@ -8,7 +8,7 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   ///
   /// [toJson] turns one option into JSON for saving, such as its id. Without
   /// it an enum is saved by name and anything else as it is. Nothing has to
-  /// turn it back: [restore] looks the saved options up in [options].
+  /// turn it back: [restoreValue] looks the saved options up in [options].
   AdvancedMultiSelectFieldController({
     required Set<V> initialValue,
     super.validator,
@@ -101,15 +101,15 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   /// The selected options as a JSON list: what `toJson` makes of each, an
   /// enum's name, or the option itself.
   ///
-  /// They are listed in the order of [options], whatever order they were
-  /// picked in, as [restore] selects them, so a restored field gives back the
+  /// They are listed in the order of [options], whatever order they were picked
+  /// in, as [restoreValue] selects them, so a restored field gives back the
   /// list it was restored from. A value that is not in [options] comes last.
   ///
   /// Throws a [StateError] when the options are not JSON themselves, such as
   /// a class from an API, and no `toJson` was given. The type decides, not
   /// the value, so the mistake shows before an option is picked.
   @override
-  Object? toJson() {
+  Object? valueToJson() {
     if (_optionToJson == null && !_optionsCanBeJson) {
       throw StateError(
         'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
@@ -137,14 +137,14 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
       <V>[] is List<Map<String, Object?>?> ||
       <String>[] is List<V>;
 
-  /// Selects the options that [toJson] saved, with [prefill]. Options that are
-  /// no longer in [options] are skipped.
+  /// Selects the options that [valueToJson] saved, with [prefill]. Options that
+  /// are no longer in [options] are skipped.
   ///
-  /// While [options] is empty there is nothing to look them up in, so they
-  /// wait for the next [setOptions] that brings a list, and [toJson] goes on
+  /// While [options] is empty there is nothing to look them up in, so they wait
+  /// for the next [setOptions] that brings a list, and [valueToJson] goes on
   /// returning them until then.
   @override
-  void restore(Object? json) {
+  void restoreValue(Object? json) {
     if (json is! List || value.readOnly) {
       return;
     }

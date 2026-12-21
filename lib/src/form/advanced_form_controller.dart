@@ -128,9 +128,9 @@ class AdvancedFormController
   /// The values of the tree as JSON.
   ///
   /// Every field with a `jsonKey` is saved under it, through its
-  /// [AdvancedFieldController.toJson], and every subform that was added with
-  /// a `jsonKey` as a nested map. A field or subform without one is left out,
-  /// which is how a password stays out of the draft.
+  /// [AdvancedFieldController.valueToJson], and every subform that was added
+  /// with a `jsonKey` as a nested map. A field or subform without one is left
+  /// out, which is how a password stays out of the draft.
   ///
   /// A section added with `enabled` is saved whether it is on or off, because
   /// this form keeps its values either way. A subform taken out with
@@ -138,17 +138,15 @@ class AdvancedFormController
   ///
   /// What the map is for is up to the app. For a draft that outlives the app,
   /// pass it to `jsonEncode` and keep the string wherever the app keeps
-  /// things; the package stores nothing. [restore] reads it back.
+  /// things; the package stores nothing. [restoreValues] reads it back.
   ///
   /// Throws a [StateError] when two children of one form share a key, or a
   /// field with a key holds a value that is not JSON and has no `jsonCodec`.
   ///
   /// An override adds to this map, as a form that saves a list of subforms
-  /// does, so it calls `super`. A `toJson()` that builds something else, such
-  /// as the body of a request, would become what a parent form and [autosave]
-  /// save, a password included: give it another name.
+  /// does, so it calls `super`.
   @mustCallSuper
-  Map<String, Object?> toJson() {
+  Map<String, Object?> valuesToJson() {
     final json = <String, Object?>{};
     void put(String key, Object? value) {
       if (json.containsKey(key)) {
@@ -162,7 +160,7 @@ class AdvancedFormController
 
     for (final field in value.fields) {
       if (field.jsonKey case final key?) {
-        final Object? fieldJson = field.toJson();
+        final Object? fieldJson = field.valueToJson();
         if (!_isJson(fieldJson)) {
           throw StateError(
             'Field "$key" holds a ${field.fieldValue.runtimeType}, which is '
@@ -174,7 +172,7 @@ class AdvancedFormController
       }
     }
     for (final MapEntry(key: subform, value: key) in _subformKeys.entries) {
-      put(key, subform.toJson());
+      put(key, subform.valuesToJson());
     }
     return json;
   }
@@ -191,14 +189,14 @@ class AdvancedFormController
         _ => false,
       };
 
-  // Set by the parent around its call to this form's restore(): make one
+  // Set by the parent around its call to this form's restoreValues(): make one
   // pass and leave the repeating to the form the app called.
   bool _restoringInParent = false;
   // Whether this pass repeats an earlier one, which already said in debug
   // what it skipped.
   bool _repeatedPass = false;
 
-  /// Puts back what [toJson] saved. Every value is written with
+  /// Puts back what [valuesToJson] saved. Every value is written with
   /// [AdvancedFieldController.prefill]: nothing validates, no field counts as
   /// edited, and read-only fields are left alone.
   ///
@@ -222,7 +220,7 @@ class AdvancedFormController
   /// called twice with the same [json]. It calls `super`, which puts back the
   /// fields and subforms.
   @mustCallSuper
-  void restore(Object? json) {
+  void restoreValues(Object? json) {
     if (json is! Map || isDisposed) {
       return;
     }
@@ -277,10 +275,11 @@ class AdvancedFormController
       try {
         // Already there, from an earlier pass: writing it again would run
         // the codec and every listener of the field for nothing.
-        if (const DeepCollectionEquality().equals(field.toJson(), json[key])) {
+        if (const DeepCollectionEquality()
+            .equals(field.valueToJson(), json[key])) {
           continue;
         }
-        field.restore(json[key]);
+        field.restoreValue(json[key]);
       } catch (err, st) {
         _reportSkipped(err, st, 'field "$key"', json[key]);
       }
@@ -291,10 +290,10 @@ class AdvancedFormController
         subform
           .._restoringInParent = true
           .._repeatedPass = _repeatedPass;
-        // An override of restore() that could not read its saved section,
+        // An override of restoreValues() that could not read its saved section,
         // which then keeps what it has, as a field does.
         try {
-          subform.restore(json[key]);
+          subform.restoreValues(json[key]);
         } catch (err, st) {
           _reportSkipped(err, st, 'subform "$key"', json[key]);
         } finally {
@@ -322,7 +321,7 @@ class AdvancedFormController
     }
   }
 
-  // Every value restore() may write or the app's listeners may change in
+  // Every value restoreValues() may write or the app's listeners may change in
   // answer, flat, so that its length counts the fields: this tree's fields,
   // and those of saved sections that are switched off, which the tree does
   // not listen to.
@@ -332,13 +331,13 @@ class AdvancedFormController
           ...subform._savedValues(),
       ];
 
-  /// Calls [save] with [toJson] whenever a value in the tree changes, and
+  /// Calls [save] with [valuesToJson] whenever a value in the tree changes, and
   /// returns a function that stops it.
   ///
   /// The write comes right after the change, in a microtask: once the
   /// listeners of the change have run, relations included, so it holds what
   /// they changed in answer. Changes made together, such as those of
-  /// [resetAll] or [restore], are written once. A test reads what was
+  /// [resetAll] or [restoreValues], are written once. A test reads what was
   /// written after an `await`.
   ///
   /// [save] may be async, such as a write of a file or a request. Each write
@@ -366,7 +365,7 @@ class AdvancedFormController
   /// ```
   ///
   /// Throws a [StateError] if this form has already been disposed, and
-  /// whatever [toJson] throws for this form as it is now.
+  /// whatever [valuesToJson] throws for this form as it is now.
   Future<void> Function() autosave(
     FutureOr<void> Function(Map<String, Object?> json) save, {
     Duration debounce = Duration.zero,
@@ -379,7 +378,7 @@ class AdvancedFormController
     // Now rather than at the first change: a key used twice or a value that
     // is not JSON is a mistake in the form, and should be seen where it is
     // made.
-    toJson();
+    valuesToJson();
     final autosave = _Autosave(this, save, debounce);
     _autosaves.add(autosave);
     return () {
@@ -464,7 +463,8 @@ class AdvancedFormController
       section.resetAll();
     }
     if (switchedOff.isNotEmpty) {
-      // Nobody listens to a section that is off, yet its values are in toJson.
+      // Nobody listens to a section that is off, yet its values are in
+      // valuesToJson.
       _onValuesChanged.notifyListeners();
     }
   }
@@ -498,7 +498,7 @@ class AdvancedFormController
   /// are there again when it comes back, while its errors are cleared on the
   /// way out — and it is disposed with this form. Two things still reach a
   /// section that is off, because they are about its values: [resetAll] and
-  /// [toJson].
+  /// [valuesToJson].
   ///
   /// Which to use: [enabled] when the decision is a function of the form's
   /// own values; the two calls by hand when it comes from outside the form —
@@ -509,8 +509,8 @@ class AdvancedFormController
   /// attaches it for good; [addSubform] with a new [enabled] replaces the
   /// condition.
   ///
-  /// [jsonKey] is the key [form] is saved under in [toJson]. A subform added
-  /// without one is not saved. [removeSubform] forgets it.
+  /// [jsonKey] is the key [form] is saved under in [valuesToJson]. A subform
+  /// added without one is not saved. [removeSubform] forgets it.
   ///
   /// Throws a [StateError] if either controller has already been disposed —
   /// disposed controllers cannot be reused.

@@ -96,12 +96,12 @@ class ChainAbove extends AdvancedFormController {
 void main() {
   test('values kept around setOptions survive a resetting relation', () {
     final form = LateCountryForm()
-      ..restore({'country': 'PL', 'city': 'Gdańsk'});
-    final before = form.toJson();
+      ..restoreValues({'country': 'PL', 'city': 'Gdańsk'});
+    final before = form.valuesToJson();
     form.country.setOptions(const ['PL', 'DE']);
     expect(form.city.fieldValue, '');
-    form.restore(before);
-    expect(form.toJson(), {'country': 'PL', 'city': 'Gdańsk'});
+    form.restoreValues(before);
+    expect(form.valuesToJson(), {'country': 'PL', 'city': 'Gdańsk'});
   });
 
   group('a field whose type JSON does not give back', () {
@@ -115,7 +115,7 @@ void main() {
         initialValue: null,
       );
       expect(
-        tags.toJson,
+        tags.valueToJson,
         throwsA(
           isA<StateError>().having(
             (e) => e.message,
@@ -141,12 +141,12 @@ void main() {
           );
       final first = tags()..setValue(['x', 'y']);
       final saved = jsonEncode(
-        (AdvancedFormController()..registerFields([first])).toJson(),
+        (AdvancedFormController()..registerFields([first])).valuesToJson(),
       );
       final second = tags();
       AdvancedFormController()
         ..registerFields([second])
-        ..restore(jsonDecode(saved));
+        ..restoreValues(jsonDecode(saved));
       expect(second.fieldValue, ['x', 'y']);
     });
 
@@ -156,7 +156,7 @@ void main() {
         initialValue: double.nan,
       );
       final form = AdvancedFormController()..registerFields([rate]);
-      expect(form.toJson, throwsStateError);
+      expect(form.valuesToJson, throwsStateError);
     });
 
     test('a select of a class without toJson is refused, picked or not', () {
@@ -175,7 +175,7 @@ void main() {
         offices,
       ]) {
         expect(
-          field.toJson,
+          field.valueToJson,
           throwsA(
             isA<StateError>().having(
               (e) => e.message,
@@ -207,7 +207,7 @@ void main() {
         options: const ['new', 7],
       );
       final form = AdvancedFormController()..registerFields([office, tags]);
-      expect(form.toJson(), {
+      expect(form.valuesToJson(), {
         'office': 'waw',
         'tags': ['new', 7],
       });
@@ -233,10 +233,10 @@ void main() {
           {'id': 7},
         ],
       });
-      final saved = first.toJson();
+      final saved = first.valuesToJson();
 
-      final second = Outer(Preferences())..restore(throughBucket(saved));
-      expect(second.toJson(), saved);
+      final second = Outer(Preferences())..restoreValues(throughBucket(saved));
+      expect(second.valuesToJson(), saved);
       final settings = second.inner.settings.fieldValue;
       expect(settings['channels'], isA<Map<String, Object?>>());
       expect((settings['tags']! as List).last, isA<Map<String, Object?>>());
@@ -257,12 +257,12 @@ void main() {
           );
       final first = price()..setValue(const Money(1250));
       final saved =
-          (AdvancedFormController()..registerFields([first])).toJson();
+          (AdvancedFormController()..registerFields([first])).valuesToJson();
 
       final second = price();
       AdvancedFormController()
         ..registerFields([second])
-        ..restore(throughBucket(saved));
+        ..restoreValues(throughBucket(saved));
       expect(second.fieldValue.cents, 1250);
     });
   });
@@ -270,16 +270,16 @@ void main() {
   group('a choice that waits for its options', () {
     test('is selected even if the field was frozen meanwhile', () {
       final field = country()
-        ..restore('PL')
+        ..restoreValue('PL')
         ..markReadOnly()
         ..setOptions(const ['PL', 'DE'])
         ..unmarkReadOnly();
       expect(field.fieldValue, 'PL');
     });
 
-    test('is what toJson returns, also over a value the field had', () {
-      final field = country(initialValue: 'DE')..restore('PL');
-      expect(field.toJson(), 'PL');
+    test('is what valueToJson returns, also over a value the field had', () {
+      final field = country(initialValue: 'DE')..restoreValue('PL');
+      expect(field.valueToJson(), 'PL');
       field
         ..setOptions(const [])
         ..setOptions(const ['PL', 'DE']);
@@ -288,7 +288,7 @@ void main() {
 
     test('survives a write the read-only field refused', () {
       final field = country()
-        ..restore('PL')
+        ..restoreValue('PL')
         ..markReadOnly()
         ..prefill('DE')
         ..unmarkReadOnly()
@@ -299,7 +299,7 @@ void main() {
     test('is not taken by a field that is read-only when restored', () {
       final field = country()
         ..markReadOnly()
-        ..restore('PL')
+        ..restoreValue('PL')
         ..unmarkReadOnly()
         ..setOptions(const ['PL', 'DE']);
       expect(field.fieldValue, isNull);
@@ -311,7 +311,7 @@ void main() {
         initialValue: {},
         options: const [],
       )
-        ..restore(['PL'])
+        ..restoreValue(['PL'])
         ..markReadOnly()
         ..prefill({'DE'})
         ..setOptions(const ['PL', 'DE']);
@@ -319,10 +319,10 @@ void main() {
     });
   });
 
-  group('restore settles', () {
+  group('restoreValues settles', () {
     test('inside a section that is switched off', () {
       final form = Switched(AddressForm())
-        ..restore({
+        ..restoreValues({
           'toggle': false,
           'section': {'city': 'Waw', 'country': 'PL'},
         });
@@ -331,21 +331,21 @@ void main() {
 
     test('through a chain of relations in a section the draft switches on', () {
       final form = Switched(ChainForm())
-        ..restore({
+        ..restoreValues({
           'toggle': true,
           'section': {'a': '1', 'b': '2', 'c': '3'},
         });
-      expect(form.section.toJson(), {'a': '1', 'b': '2', 'c': '3'});
+      expect(form.section.valuesToJson(), {'a': '1', 'b': '2', 'c': '3'});
     });
 
     test('through a chain of relations two sections down', () {
       final form = Outer(Outer(ChainForm()))
-        ..restore({
+        ..restoreValues({
           'inner': {
             'inner': {'a': '1', 'b': '2', 'c': '3'},
           },
         });
-      expect(form.inner.inner.toJson(), {'a': '1', 'b': '2', 'c': '3'});
+      expect(form.inner.inner.valuesToJson(), {'a': '1', 'b': '2', 'c': '3'});
     });
 
     test('through a chain that goes on in the form above the section', () {
@@ -353,8 +353,8 @@ void main() {
         'd': '4',
         'chain': {'a': '1', 'b': '2', 'c': '3'},
       };
-      final form = ChainAbove()..restore(draft);
-      expect(form.toJson(), draft);
+      final form = ChainAbove()..restoreValues(draft);
+      expect(form.valuesToJson(), draft);
     });
 
     test('in two sections that use the same keys', () {
@@ -364,12 +364,12 @@ void main() {
       form
         ..addSubform(billing, jsonKey: 'billing')
         ..addSubform(shipping, jsonKey: 'shipping')
-        ..restore({
+        ..restoreValues({
           'billing': {'city': 'Waw', 'country': 'PL'},
           'shipping': {'city': 'Berlin', 'country': 'DE'},
         });
-      expect(billing.toJson(), {'city': 'Waw', 'country': 'PL'});
-      expect(shipping.toJson(), {'city': 'Berlin', 'country': 'DE'});
+      expect(billing.valuesToJson(), {'city': 'Waw', 'country': 'PL'});
+      expect(shipping.valuesToJson(), {'city': 'Berlin', 'country': 'DE'});
     });
 
     test('for another form restored from a listener of this one', () {
@@ -377,9 +377,9 @@ void main() {
       final trigger = AdvancedTextFieldController<String>(jsonKey: 'trigger');
       final outer = AdvancedFormController()..registerFields([trigger]);
       outer.onValuesChanged.addListener(
-        () => inner.restore({'city': 'Waw', 'country': 'PL'}),
+        () => inner.restoreValues({'city': 'Waw', 'country': 'PL'}),
       );
-      outer.restore({'trigger': 'go'});
+      outer.restoreValues({'trigger': 'go'});
       expect(inner.city.fieldValue, 'Waw');
     });
 
@@ -403,7 +403,7 @@ void main() {
           price,
           AdvancedTextFieldController<String>(jsonKey: 'a'),
         ])
-        ..restore({'price': 500, 'a': 'x'});
+        ..restoreValues({'price': 500, 'a': 'x'});
       expect(price.fieldValue?.cents, 500);
       expect(reads, 1);
       expect(notified, 1);
@@ -411,14 +411,14 @@ void main() {
 
     test('a map that is not typed as JSON is read too', () {
       final form = AddressForm()
-        ..restore(<Object?, Object?>{'city': 'Waw', 'country': 'PL'});
+        ..restoreValues(<Object?, Object?>{'city': 'Waw', 'country': 'PL'});
       expect(form.country.fieldValue, 'PL');
       expect(form.city.fieldValue, 'Waw');
     });
 
     test('a disposed form ignores it', () {
       final form = AddressForm()..dispose();
-      expect(() => form.restore({'city': 'Waw'}), returnsNormally);
+      expect(() => form.restoreValues({'city': 'Waw'}), returnsNormally);
     });
   });
 

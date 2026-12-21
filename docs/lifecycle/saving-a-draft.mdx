@@ -1,6 +1,6 @@
 ---
 title: Saving a draft
-description: toJson and restore turn the form's values into plain JSON and back, so a long form survives an app restart. Where the JSON is kept is up to the app.
+description: valuesToJson and restoreValues turn the form's values into plain JSON and back, so a long form survives an app restart. Where the JSON is kept is up to the app.
 ---
 
 {/*
@@ -44,7 +44,7 @@ class OnboardingForm extends AdvancedFormController {
 ```
 
 ```dart
-form.toJson();
+form.valuesToJson();
 // {email: jan@example.com, newsletter: true, address: {street: Wróbla 8A, city: Warszawa}}
 ```
 
@@ -57,7 +57,7 @@ add `super.jsonKey` to its constructor.
 ```dart
 class Onboarding {
   Onboarding(this._prefs) {
-    form.restore(_readDraft());
+    form.restoreValues(_readDraft());
     _stopAutosave = form.autosave(_writeDraft);
   }
 
@@ -84,16 +84,16 @@ class Onboarding {
 
 `Onboarding` is whatever owns the form in your app: a plain class as here, a `State`, or the form controller itself.
 
-`restore` writes every value with `prefill`: nothing validates, no field shows an error, and no field counts as edited.
-It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast. The same
-data from another source, such as a `RestorationBucket`, whose maps are `Map<Object?, Object?>`, is read as `jsonDecode`
-would have given it.
+`restoreValues` writes every value with `prefill`: nothing validates, no field shows an error, and no field counts as
+edited. It takes whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast.
+The same data from another source, such as a `RestorationBucket`, whose maps are `Map<Object?, Object?>`, is read as
+`jsonDecode` would have given it.
 
-`autosave` calls you with `toJson()` whenever a value anywhere in the tree changes, or a subform is added or removed.
-Call it after `restore`, otherwise reading the draft writes it back.
+`autosave` calls you with `valuesToJson()` whenever a value anywhere in the tree changes, or a subform is added or
+removed. Call it after `restoreValues`, otherwise reading the draft writes it back.
 
 The write comes right after the change, once everything that listens to it has run, so it holds what your relations
-changed in answer. Changes made together, such as those of `resetAll()` or `restore()`, are written once.
+changed in answer. Changes made together, such as those of `resetAll()` or `restoreValues()`, are written once.
 
 To write less often, pass a `debounce`. The write then waits until the values have been still for that long. A write
 that is still waiting is made at once when the app leaves the foreground and when the form is disposed, so the last
@@ -121,12 +121,12 @@ void _writeDraft(Map<String, Object?> json) =>
 void goTo(int value) {
   step.value = value;
   // Not once the draft is deleted: see below.
-  if (_stopAutosave != null) _writeDraft(form.toJson());
+  if (_stopAutosave != null) _writeDraft(form.valuesToJson());
 }
 
 // reading it back, in the constructor
 final draft = _readDraft();
-if (draft case {'form': final saved}) form.restore(saved);
+if (draft case {'form': final saved}) form.restoreValues(saved);
 if (draft case {'step': final int saved}) step.value = saved;
 ```
 
@@ -211,20 +211,20 @@ This includes a typed list such as `List<String>`: JSON gives it back as a `List
 `List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no codec is refused when it
 is saved, with a `StateError` that names it.
 
-A field class of your own can override `toJson` and `restore` instead. `restore` has to end in `prefill`:
+A field class of your own can override `valueToJson` and `restoreValue` instead. `restoreValue` has to end in `prefill`:
 
 ```dart
 class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
   MoneyField({super.jsonKey, super.validator}) : super(initialValue: null);
 
   @override
-  Object? toJson() => switch (fieldValue) {
+  Object? valueToJson() => switch (fieldValue) {
     null => null,
     Money(:final cents, :final currency) => {'cents': cents, 'currency': currency},
   };
 
   @override
-  void restore(Object? json) {
+  void restoreValue(Object? json) {
     switch (json) {
       case null:
         prefill(null); // an amount the user cleared
@@ -238,7 +238,7 @@ class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
 ### Selects
 
 Selects take no codec, only a `toJson` for one option. An option is saved as itself, an enum by its name, or as whatever
-`toJson` makes of it. `restore` then looks the saved option up in `options`, so there is nothing to parse:
+`toJson` makes of it. `restoreValues` then looks the saved option up in `options`, so there is nothing to parse:
 
 ```dart
 final country = AdvancedSingleSelectFieldController<Country, MyError>(
@@ -252,21 +252,21 @@ final country = AdvancedSingleSelectFieldController<Country, MyError>(
 Options that are not JSON themselves, such as a class from your API, need that `toJson`. Without it the field is
 refused when it is saved, with a `StateError` that names it, before any option is picked.
 
-A multi-select lists the options it saves in the order of `options`, not in the order they were picked in, and `restore`
-selects them in that order too, so a restored form gives back the JSON it was restored from.
+A multi-select lists the options it saves in the order of `options`, not in the order they were picked in, and
+`restoreValues` selects them in that order too, so a restored form gives back the JSON it was restored from.
 
 The list may arrive later. While `options` is empty, a restored choice waits for it: it is selected by the first
-`setOptions` that brings a list, and it is what `toJson()` returns until then, so a save made while the list loads
+`setOptions` that brings a list, and it is what `valuesToJson()` returns until then, so a save made while the list loads
 does not erase it. `reset()` and any new value forget it.
 
 One case needs a hand. Selecting the waiting choice is a change of value, so a relation that resets another field
-runs, long after `restore` has finished and can no longer put that field back. Keep the values around the call:
+runs, long after `restoreValues` has finished and can no longer put that field back. Keep the values around the call:
 
 ```dart
 // addRelation(country, (c) => c, (_) => city.reset());
-final before = form.toJson();
+final before = form.valuesToJson();
 form.country.setOptions(countries);
-form.restore(before);
+form.restoreValues(before);
 ```
 
 ## A list of subforms
@@ -298,40 +298,39 @@ class TeamForm extends AdvancedFormController {
   }
 
   @override
-  Map<String, Object?> toJson() => {
-    ...super.toJson(),
-    'members': [for (final member in members) member.toJson()],
+  Map<String, Object?> valuesToJson() => {
+    ...super.valuesToJson(),
+    'members': [for (final member in members) member.valuesToJson()],
   };
 
   @override
-  void restore(Object? json) {
-    super.restore(json);
+  void restoreValues(Object? json) {
+    super.restoreValues(json);
     if (json case {'members': final List<Object?> saved}) {
       while (members.length < saved.length) addMember();
       while (members.length > saved.length) removeMember(members.last);
       for (final (index, member) in members.indexed) {
-        member.restore(saved[index]);
+        member.restoreValues(saved[index]);
       }
     }
   }
 }
 ```
 
-Write an overridden `restore` so that calling it twice with the same JSON changes nothing the second time, as above.
-The form reads a draft again when the app's own relations changed a value that was already put back.
+Write an overridden `restoreValues` so that calling it twice with the same JSON changes nothing the second time, as
+above. The form reads a draft again when the app's own relations changed a value that was already put back.
 
 Read the draft with patterns, as above, rather than casts: a draft from an older version of the app may lack the key,
 or hold something else under it. If the override of a subform throws all the same, that subform keeps what it has, the
 rest of the form is still restored, and in a debug build the error goes to `FlutterError.reportError`. An override on
-the form you call `restore` on yourself is your own code, so what it throws reaches you.
+the form you call `restoreValues` on yourself is your own code, so what it throws reaches you.
 
 Both overrides call `super`, which saves and puts back the fields and subforms, and the analyzer warns about one that
-does not. A `toJson()` your form had before drafts came, such as the body of a request to your API, is such an override:
-give it another name, or a parent form and `autosave` save what it returns, a password included.
+does not.
 
 ## Drafts get old
 
-A draft can be older than the app that reads it, so `restore` never throws over it:
+A draft can be older than the app that reads it, so `restoreValues` never throws over it:
 
 - anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
   come from `jsonDecode`),
@@ -339,11 +338,11 @@ A draft can be older than the app that reads it, so `restore` never throws over 
 - a value of the wrong type, an option that is gone, or a codec that throws is skipped. In a debug build the
   exception goes to `FlutterError.reportError`, because there it is more likely a mistake in the codec.
 
-`restore` may call a field's `restore` or its codec more than once, so keep them free of side effects.
+`restoreValues` may call a field's `restoreValue` or its codec more than once, so keep them free of side effects.
 
-`toJson` does throw, because that is a mistake in the form and not in the data: two children of one form with the same
-key, or a field with a key whose type does not come back from JSON and has no `jsonCodec`. `autosave` checks this once
-when you call it, and reports rather than throws when it happens later.
+`valuesToJson` does throw, because that is a mistake in the form and not in the data: two children of one form with the
+same key, or a field with a key whose type does not come back from JSON and has no `jsonCodec`. `autosave` checks this
+once when you call it, and reports rather than throws when it happens later.
 
 ## What a restored form is like
 
@@ -366,8 +365,7 @@ not a draft, and a form can have both:
 - **Restoration data is kept by the system** and should stay small. A draft is kept wherever you put it.
 - **Restoration brings back the screen too**, if the app restores its routes. A draft brings back only the values.
 
-`restore` on a form puts back a draft; it is not Flutter's `restoreState`. To keep the values of a form in the
-restoration data, register a `RestorableFormValues` in `restoreState`:
+To keep the values of a form in the restoration data, register a `RestorableFormValues` in `restoreState`:
 
 ```dart
 class _SignUpScreenState extends State<SignUpScreen> with RestorationMixin {
@@ -392,9 +390,9 @@ class _SignUpScreenState extends State<SignUpScreen> with RestorationMixin {
 }
 ```
 
-It keeps what `toJson()` gives, so a field without a `jsonKey` is not kept, and it writes after every change. Do not
-wrap the form in a `RestorableChangeNotifier` instead: the form notifies its own listeners when its state changes, such
-as `wasModified`, not on every value, so most of what the user typed would be lost.
+It keeps what `valuesToJson()` gives, so a field without a `jsonKey` is not kept, and it writes after every change. Do
+not wrap the form in a `RestorableChangeNotifier` instead: the form notifies its own listeners when its state changes,
+such as `wasModified`, not on every value, so most of what the user typed would be lost.
 
 The screen comes back only if the app restores its way to it: give `MaterialApp` a `restorationScopeId`, and open the
 screen with `Navigator.restorablePush`, whose route builder is a top-level function annotated with
@@ -409,9 +407,9 @@ A draft that restores completely gives the same JSON back. Go through `jsonEncod
 a list or a number can pass the test in memory and still not come back from a string.
 
 ```dart
-final saved = jsonEncode(filledForm.toJson());
-final form = OnboardingForm()..restore(jsonDecode(saved));
-expect(form.toJson(), jsonDecode(saved));
+final saved = jsonEncode(filledForm.valuesToJson());
+final form = OnboardingForm()..restoreValues(jsonDecode(saved));
+expect(form.valuesToJson(), jsonDecode(saved));
 ```
 
 Without a debounce, the write comes in a microtask, so read it after an `await`:
@@ -436,6 +434,6 @@ A reported error fails a `testWidgets` test. One that restores a draft its codec
 the error afterwards:
 
 ```dart
-form.restore({'birthDate': 'not a date'});
+form.restoreValues({'birthDate': 'not a date'});
 expect(tester.takeException(), isFormatException);
 ```

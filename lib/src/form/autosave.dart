@@ -41,7 +41,7 @@ class _Autosave with WidgetsBindingObserver {
       // still change a value in answer, one a section that is off included,
       // which no notification would bring here. A microtask runs after all
       // of them, and after every other change made together, as in
-      // resetAll() or restore(), but before anything else can happen.
+      // resetAll() or restoreValues(), but before anything else can happen.
       if (!_queued) {
         _queued = true;
         scheduleMicrotask(flush);
@@ -71,7 +71,7 @@ class _Autosave with WidgetsBindingObserver {
   void _write() {
     final Map<String, Object?> json;
     try {
-      json = _form.toJson();
+      json = _form.valuesToJson();
     } catch (err, st) {
       _report(err, st);
       return;

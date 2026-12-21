@@ -463,13 +463,13 @@ Which step is on screen is navigation, not form state: keep it on your own contr
 
 ### Saving a draft
 
-A long form can survive an app restart. Give the fields that should be saved a `jsonKey`; `form.toJson()` returns their values as plain JSON, `form.restore(json)` puts them back without validating anything, and `form.autosave(save)` calls you whenever a value changes. The package stores nothing — where the JSON is kept is up to you.
+A long form can survive an app restart. Give the fields that should be saved a `jsonKey`; `form.valuesToJson()` returns their values as plain JSON, `form.restoreValues(json)` puts them back without validating anything, and `form.autosave(save)` calls you whenever a value changes. The package stores nothing — where the JSON is kept is up to you.
 
 ```dart
 final email = AdvancedTextFieldController<MyError>(jsonKey: 'email');
 final password = AdvancedTextFieldController<MyError>(); // no jsonKey: never saved
 
-form.restore(jsonDecode(prefs.getString('draft') ?? 'null'));
+form.restoreValues(jsonDecode(prefs.getString('draft') ?? 'null'));
 form.autosave((json) => prefs.setString('draft', jsonEncode(json)));
 ```
 

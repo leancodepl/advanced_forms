@@ -1,13 +1,13 @@
 ## Unreleased
 
-* New `form.toJson()`, `form.restore(json)` and `form.autosave(save)` save a form as a draft. Fields opt in with `jsonKey`, and subforms with `addSubform(form, jsonKey: ...)`.
+* New `form.valuesToJson()`, `form.restoreValues(json)` and `form.autosave(save)` save a form as a draft. Fields opt in with `jsonKey`, and subforms with `addSubform(form, jsonKey: ...)`.
 * A field whose value is not JSON as it is, such as a `DateTime`, takes a `jsonCodec`. A select whose options are a class takes `toJson: (option) => option.id`; an enum is saved by its name without it.
 * New `RestorableFormValues(form)` keeps a form's values in Flutter's state restoration data: register it in the `restoreState` of a `State` with `RestorationMixin`.
 * `resetAll()` now fires `onValuesChanged` when it resets a section that its `enabled:` condition has switched off.
 
 Breaking changes:
 
-* `AdvancedFormController` has new methods `toJson`, `restore` and `autosave`, and `AdvancedFieldController` has `toJson` and `restore`. A method of your own subclass with one of these names and another signature no longer compiles: rename it. One with the same signature, such as a form's `Map<String, dynamic> toJson()` that builds a request to your API, compiles, and is now what a parent form and `autosave` save, a password included. Rename it too: an override of `toJson` or `restore` on a form must call `super`, and the analyzer warns when it does not.
+* `AdvancedFormController` has new methods `valuesToJson`, `restoreValues` and `autosave`, and `AdvancedFieldController` has `valueToJson` and `restoreValue`. A method of your own subclass with one of these names now overrides it, or no longer compiles: rename it. An override of `valuesToJson` or `restoreValues` on a form must call `super`, and the analyzer warns when it does not.
 
 ## 0.3.1
 

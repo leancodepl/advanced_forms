@@ -396,7 +396,7 @@ class StepFormController extends AdvancedFormController {
     // The draft: what the user typed survives the app being killed. Restored
     // before autosave starts, so reading the draft does not write it back.
     if (_readDraft() case {'form': final form, 'step': final int step}) {
-      restore(form);
+      restoreValues(form);
       _currentIndex = step.clamp(0, _activeSteps.length - 1);
     }
     _stopAutosave = autosave(
@@ -506,7 +506,7 @@ class StepFormController extends AdvancedFormController {
       // Navigation is not a field, so autosave does not hear it. Stopping
       // autosave does not stop this write, hence the check.
       if (_stopAutosave != null) {
-        _saveDraft(toJson());
+        _saveDraft(valuesToJson());
       }
       notifyListeners();
     }

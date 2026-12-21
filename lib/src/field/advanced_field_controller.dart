@@ -44,9 +44,10 @@ class AdvancedFieldController<T, E extends Object>
   /// this field never disposes it. Without one the field makes and owns its
   /// own — see [AdvancedFieldController.focusNode].
   ///
-  /// [jsonKey] is the key this field is saved under in the form's `toJson`.
-  /// [jsonCodec] is for a value that is not JSON already, such as a
-  /// `DateTime`: [toJson] encodes the value with it and [restore] decodes.
+  /// [jsonKey] is the key this field is saved under in the form's
+  /// `valuesToJson`. [jsonCodec] is for a value that is not JSON already, such
+  /// as a `DateTime`: [valueToJson] encodes the value with it and
+  /// [restoreValue] decodes.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,
@@ -69,7 +70,7 @@ class AdvancedFieldController<T, E extends Object>
   @override
   final String? name;
 
-  /// This field's key in the form's `toJson`. A field without one is not
+  /// This field's key in the form's `valuesToJson`. A field without one is not
   /// saved, which is how a password stays out of a draft.
   final String? jsonKey;
 
@@ -178,7 +179,7 @@ class AdvancedFieldController<T, E extends Object>
   /// back, and no codec was given: a `DateTime?`, an enum, but also a
   /// `List<String>`, which comes back as a `List<dynamic>`. The type decides,
   /// not the value, so the mistake shows before the first value is set.
-  Object? toJson() {
+  Object? valueToJson() {
     final codec = _jsonCodec;
     if (codec != null) {
       return codec.encode(fieldValue);
@@ -203,14 +204,14 @@ class AdvancedFieldController<T, E extends Object>
 
   static bool _fits<J, V>() => <J>[] is List<V>;
 
-  /// Puts back a value that [toJson] produced, with [prefill]: nothing
+  /// Puts back a value that [valueToJson] produced, with [prefill]: nothing
   /// validates and the field does not count as edited.
   ///
   /// JSON of another type than the value is skipped and the field keeps what
   /// it has. With a `jsonCodec`, whatever its decoder throws is thrown from
-  /// here; the form's `restore` catches it, so a draft older than the app
+  /// here; the form's `restoreValues` catches it, so a draft older than the app
   /// cannot break the form.
-  void restore(Object? json) {
+  void restoreValue(Object? json) {
     final codec = _jsonCodec;
     if (codec != null) {
       prefill(codec.decode(json));

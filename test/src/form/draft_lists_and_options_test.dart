@@ -108,14 +108,14 @@ class TeamForm extends AdvancedFormController {
   }
 
   @override
-  Map<String, Object?> toJson() => {
-        ...super.toJson(),
-        'members': [for (final member in members) member.toJson()],
+  Map<String, Object?> valuesToJson() => {
+        ...super.valuesToJson(),
+        'members': [for (final member in members) member.valuesToJson()],
       };
 
   @override
-  void restore(Object? json) {
-    super.restore(json);
+  void restoreValues(Object? json) {
+    super.restoreValues(json);
     if (json case {'members': final List<Object?> saved}) {
       while (members.length < saved.length) {
         addMember();
@@ -124,7 +124,7 @@ class TeamForm extends AdvancedFormController {
         removeMember(members.last);
       }
       for (final (index, member) in members.indexed) {
-        member.restore(saved[index]);
+        member.restoreValues(saved[index]);
       }
     }
   }
@@ -160,8 +160,8 @@ class CastingTeamForm extends AdvancedFormController {
   final names = <String>[];
 
   @override
-  void restore(Object? json) {
-    super.restore(json);
+  void restoreValues(Object? json) {
+    super.restoreValues(json);
     names
       ..clear()
       ..addAll(((json! as Map)['members'] as List).cast<String>());
@@ -172,10 +172,10 @@ class UriField extends AdvancedFieldController<Uri?, String> {
   UriField({super.jsonKey}) : super(initialValue: null);
 
   @override
-  Object? toJson() => fieldValue?.toString();
+  Object? valueToJson() => fieldValue?.toString();
 
   @override
-  void restore(Object? json) =>
+  void restoreValue(Object? json) =>
       prefill(json == null ? null : Uri.parse(json as String));
 }
 
@@ -183,7 +183,7 @@ void main() {
   group('options that arrive after the draft', () {
     test('the saved choice waits for them and is selected then', () {
       final form = CompanyForm()
-        ..restore({
+        ..restoreValues({
           'country': 'PL',
           'markets': ['DE', 'PL'],
         });
@@ -199,7 +199,7 @@ void main() {
 
     test('a save made while they load does not erase the choice', () async {
       final form = CompanyForm()
-        ..restore({
+        ..restoreValues({
           'country': 'PL',
           'markets': ['DE'],
         });
@@ -215,15 +215,15 @@ void main() {
 
     test('a choice that is not on the list when it arrives is dropped', () {
       final form = CompanyForm()
-        ..restore({'country': 'XX'})
+        ..restoreValues({'country': 'XX'})
         ..country.setOptions(const [poland, germany]);
       expect(form.country.fieldValue, isNull);
-      expect(form.toJson()['country'], isNull);
+      expect(form.valuesToJson()['country'], isNull);
     });
 
     test('a reset forgets the waiting choice', () {
       final form = CompanyForm()
-        ..restore({'country': 'PL'})
+        ..restoreValues({'country': 'PL'})
         ..resetAll()
         ..country.setOptions(const [poland, germany]);
       expect(form.country.fieldValue, isNull);
@@ -238,15 +238,15 @@ void main() {
       final pickedFirst = MarketsForm()
         ..markets.addValue(poland)
         ..markets.addValue(germany);
-      expect(pickedLast.toJson(), {
+      expect(pickedLast.valuesToJson(), {
         'markets': ['PL', 'DE'],
       });
-      expect(pickedFirst.toJson(), pickedLast.toJson());
+      expect(pickedFirst.valuesToJson(), pickedLast.valuesToJson());
     });
 
     test('lists a value that is not in options last', () {
       final form = MarketsForm()..markets.setValue({france, poland});
-      expect(form.toJson(), {
+      expect(form.valuesToJson(), {
         'markets': ['PL', 'FR'],
       });
     });
@@ -255,9 +255,9 @@ void main() {
       final filled = MarketsForm()
         ..markets.addValue(germany)
         ..markets.addValue(poland);
-      final saved = jsonEncode(filled.toJson());
-      final form = MarketsForm()..restore(jsonDecode(saved));
-      expect(form.toJson(), jsonDecode(saved));
+      final saved = jsonEncode(filled.valuesToJson());
+      final form = MarketsForm()..restoreValues(jsonDecode(saved));
+      expect(form.valuesToJson(), jsonDecode(saved));
     });
 
     test(
@@ -269,10 +269,10 @@ void main() {
       final filled = MarketsForm(initialValue: {poland, germany})
         ..markets.removeValue(poland)
         ..markets.addValue(poland);
-      final saved = jsonEncode(filled.toJson());
+      final saved = jsonEncode(filled.valuesToJson());
       final form = MarketsForm(initialValue: {poland, germany})
-        ..restore(jsonDecode(saved));
-      expect(form.toJson(), jsonDecode(saved));
+        ..restoreValues(jsonDecode(saved));
+      expect(form.valuesToJson(), jsonDecode(saved));
     });
   });
 
@@ -281,7 +281,8 @@ void main() {
         'relations between fields do not undo a restore '
         '(cityFirst: $cityFirst)', () {
       final form = AddressForm(cityFirst: cityFirst)
-        ..restore({'country': 'PL', 'city': 'Kraków', 'street': 'Wróbla 8A'});
+        ..restoreValues(
+            {'country': 'PL', 'city': 'Kraków', 'street': 'Wróbla 8A'});
       expect(form.country.fieldValue, 'PL');
       expect(form.city.fieldValue, 'Kraków');
       expect(form.street.fieldValue, 'Wróbla 8A');
@@ -297,13 +298,13 @@ void main() {
     }
 
     test('comes back with every member', () {
-      final saved = jsonEncode(filled().toJson());
-      final form = WizardForm()..restore(jsonDecode(saved));
+      final saved = jsonEncode(filled().valuesToJson());
+      final form = WizardForm()..restoreValues(jsonDecode(saved));
       expect(
         [for (final member in form.team.members) member.fullName.fieldValue],
         ['Ola', 'Jan'],
       );
-      expect(form.toJson(), jsonDecode(saved));
+      expect(form.valuesToJson(), jsonDecode(saved));
     });
 
     test('removing a member reaches the autosave of the root', () async {
@@ -323,7 +324,7 @@ void main() {
 
     test('a shorter draft over a longer list removes the extra members', () {
       final form = filled()
-        ..restore({
+        ..restoreValues({
           'team': {
             'members': [
               {'fullName': 'Only'},
@@ -374,7 +375,7 @@ void main() {
       );
       AdvancedFormController()
         ..registerFields([rate])
-        ..restore(jsonDecode('{"rate": 3}'));
+        ..restoreValues(jsonDecode('{"rate": 3}'));
       expect(rate.fieldValue, 3.0);
     });
 
@@ -388,7 +389,7 @@ void main() {
 
       AdvancedFormController()
         ..registerFields([uri, other])
-        ..restore({'uri': 42, 'other': 'kept'});
+        ..restoreValues({'uri': 42, 'other': 'kept'});
 
       expect(uri.fieldValue, isNull);
       expect(other.fieldValue, 'kept');
@@ -409,7 +410,7 @@ void main() {
         ..registerFields([title])
         ..addSubform(team, jsonKey: 'team')
         ..addSubform(contact, jsonKey: 'contact')
-        ..restore({
+        ..restoreValues({
           'title': 'Launch',
           'team': {'lead': 'Ola'},
           'contact': {'fullName': 'Jan'},
@@ -428,7 +429,7 @@ void main() {
       final form = AdvancedFormController()
         ..registerFields([field])
         ..markReadOnly()
-        ..restore({'a': 'x'});
+        ..restoreValues({'a': 'x'});
       expect(field.fieldValue, '');
       form.dispose();
     });

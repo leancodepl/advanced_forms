@@ -116,11 +116,11 @@ OnboardingForm filled_() {
 }
 
 void main() {
-  group('toJson', () {
+  group('valuesToJson', () {
     test(
       'is plain JSON, nested by subform, without fields that have no key',
       () {
-        final json = filled_().toJson();
+        final json = filled_().valuesToJson();
         expect(json, {
           'email': 'jan@example.com',
           'type': 'company',
@@ -139,13 +139,13 @@ void main() {
     test('a section that is switched off is saved, a removed one is not', () {
       final form = filled_()..type.select(AccountType.personal);
       expect(form.value.subforms, isNot(contains(form.company)));
-      expect(form.toJson()['company'], {
+      expect(form.valuesToJson()['company'], {
         'companyName': 'LeanCode',
         'taxId': '123',
       });
 
       form.removeSubform(form.profile);
-      expect(form.toJson().containsKey('profile'), isFalse);
+      expect(form.valuesToJson().containsKey('profile'), isFalse);
     });
 
     test('a name alone saves nothing: it is only a label', () {
@@ -156,14 +156,14 @@ void main() {
             initialValue: 'hunter2',
           ),
         ]);
-      expect(form.toJson(), isEmpty);
+      expect(form.valuesToJson(), isEmpty);
     });
 
     test('a subform added without a key is left out', () {
       final inner = AdvancedFormController()
         ..registerFields([AdvancedTextFieldController<String>(jsonKey: 'x')]);
       final form = AdvancedFormController()..addSubform(inner);
-      expect(form.toJson(), isEmpty);
+      expect(form.valuesToJson(), isEmpty);
     });
 
     test('two children with one key throw', () {
@@ -172,7 +172,7 @@ void main() {
           AdvancedTextFieldController<String>(jsonKey: 'a'),
           AdvancedTextFieldController<String>(jsonKey: 'a'),
         ]);
-      expect(form.toJson, throwsStateError);
+      expect(form.valuesToJson, throwsStateError);
     });
 
     test('a field whose value is not JSON says which field', () {
@@ -184,7 +184,7 @@ void main() {
           ),
         ]);
       expect(
-        form.toJson,
+        form.valuesToJson,
         throwsA(
           isA<StateError>().having(
             (e) => e.message,
@@ -196,12 +196,12 @@ void main() {
     });
   });
 
-  group('restore', () {
+  group('restoreValues', () {
     test('a fresh form gets every value back after a restart', () {
-      final saved = jsonEncode(filled_().toJson());
+      final saved = jsonEncode(filled_().valuesToJson());
 
       // ---- the app was killed here ----
-      final form = OnboardingForm()..restore(jsonDecode(saved));
+      final form = OnboardingForm()..restoreValues(jsonDecode(saved));
 
       expect(form.email.fieldValue, 'jan@example.com');
       expect(form.email.textController.text, 'jan@example.com');
@@ -217,12 +217,12 @@ void main() {
       // The section came back because `type` was restored first.
       expect(form.value.subforms, contains(form.company));
       expect(form.company.companyName.fieldValue, 'LeanCode');
-      expect(form.toJson(), jsonDecode(saved));
+      expect(form.valuesToJson(), jsonDecode(saved));
     });
 
     test('restored fields show no errors and count as untouched', () async {
       final form = OnboardingForm()
-        ..restore({
+        ..restoreValues({
           'email': '',
           'profile': {'firstName': ''},
         });
@@ -232,7 +232,7 @@ void main() {
       expect(form.value.validationErrors, isEmpty);
       expect(form.value.wasModified, isFalse);
 
-      form.restore({'email': 'a@b.c'});
+      form.restoreValues({'email': 'a@b.c'});
       expect(form.value.wasModified, isTrue);
     });
 
@@ -243,7 +243,7 @@ void main() {
       addTearDown(() => FlutterError.onError = previous);
 
       final form = OnboardingForm()
-        ..restore({
+        ..restoreValues({
           'email': 42, // was a number once
           'type': 'enterprise', // an enum value that is gone
           'newsletter': 'yes',
@@ -270,14 +270,14 @@ void main() {
 
     test('what is not a map is ignored', () {
       final form = OnboardingForm()..email.prefill('kept');
-      <Object?>[null, 'x', 7, <Object?>[], true].forEach(form.restore);
+      <Object?>[null, 'x', 7, <Object?>[], true].forEach(form.restoreValues);
       expect(form.email.fieldValue, 'kept');
     });
 
     test('a missing key keeps what the field has', () {
       final form = OnboardingForm()
         ..email.prefill('from@server.com')
-        ..restore({'newsletter': true});
+        ..restoreValues({'newsletter': true});
       expect(form.email.fieldValue, 'from@server.com');
       expect(form.newsletter.fieldValue, isTrue);
     });
@@ -287,9 +287,9 @@ void main() {
       final first = build();
       first.settings.wantsExtras.setValue(true);
       first.extras.note.setValue('hello');
-      final saved = jsonEncode(first.toJson());
+      final saved = jsonEncode(first.valuesToJson());
 
-      final second = build()..restore(jsonDecode(saved));
+      final second = build()..restoreValues(jsonDecode(saved));
       expect(second.value.subforms, contains(second.extras));
       expect(second.extras.note.fieldValue, 'hello');
     });
@@ -324,22 +324,22 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect((writes.last['company']! as Map)['taxId'], '');
-      expect(writes.last, form.toJson());
+      expect(writes.last, form.valuesToJson());
     });
 
     test('writes the changes of a reset, or of a restore, once', () async {
       final form = filled_();
       addTearDown(form.dispose);
-      final saved = jsonEncode(form.toJson());
+      final saved = jsonEncode(form.valuesToJson());
       final writes = <Map<String, Object?>>[];
       form
         ..autosave(writes.add)
         ..resetAll();
       await Future<void>.delayed(Duration.zero);
       expect(writes.single['email'], '');
-      expect(writes.single, form.toJson());
+      expect(writes.single, form.valuesToJson());
 
-      form.restore(jsonDecode(saved));
+      form.restoreValues(jsonDecode(saved));
       await Future<void>.delayed(Duration.zero);
       expect(writes, hasLength(2));
       expect(writes.last, jsonDecode(saved));
