@@ -5,10 +5,12 @@ import 'package:advanced_forms/src/form/advanced_form_state.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 // Older Flutter versions need this import
 // ignore: unnecessary_import
 import 'package:meta/meta.dart';
 
+part 'autosave.dart';
 part 'child_wiring.dart';
 part 'relations.dart';
 
@@ -62,6 +64,20 @@ class AdvancedFormController
   // Conditional sections: the `enabled` closure and its last result.
   // Re-evaluated whenever a value in this tree changes; attaches and detaches.
   final Map<AdvancedFormController, _SubformCondition> _subformConditions = {};
+  // The `jsonKey` each subform was added with, kept while it is taken out by
+  // hand, for the next addSubform.
+  final Map<AdvancedFormController, String> _subformKeys = {};
+
+  // The subforms that are saved and put back, with their keys: those that are
+  // attached, and those that their `enabled` condition switched off. One taken
+  // out with removeSubform keeps its key, but is not saved until it is back.
+  Iterable<MapEntry<AdvancedFormController, String>> get _savedSubforms =>
+      _subformKeys.entries.where(
+        (entry) =>
+            value.subforms.contains(entry.key) ||
+            _subformConditions.containsKey(entry.key),
+      );
+  final Set<_Autosave> _autosaves = {};
 
   // null: follow the parent form's mode. Non-null: this form manages its own.
   ValidationMode? _ownMode;
@@ -119,6 +135,296 @@ class AdvancedFormController
   @override
   List<dynamic> getFieldValues() =>
       value.fields.map<dynamic>((f) => f.value.value).toList();
+
+  /// The values of the tree as JSON.
+  ///
+  /// Every field with a `jsonKey` is saved under it, through its
+  /// [AdvancedFieldController.valueToJson], and every subform that was added
+  /// with a `jsonKey` as a nested map. A field or subform without one is left
+  /// out, which is how a password stays out of the draft.
+  ///
+  /// A section added with `enabled` is saved whether it is on or off, because
+  /// this form keeps its values either way. A subform taken out with
+  /// [removeSubform] is not.
+  ///
+  /// What the map is for is up to the app. For a draft that outlives the app,
+  /// pass it to `jsonEncode` and keep the string wherever the app keeps
+  /// things; the package stores nothing. [restoreValues] reads it back.
+  ///
+  /// Throws a [StateError] when two children of one form share a key, or a
+  /// field with a key holds a value that is not JSON and has no `jsonCodec`.
+  ///
+  /// An override adds to this map, as a form that saves a list of subforms
+  /// does, so it calls `super`.
+  @mustCallSuper
+  Map<String, Object?> valuesToJson() {
+    final json = <String, Object?>{};
+    void put(String key, Object? value) {
+      if (json.containsKey(key)) {
+        throw StateError(
+          'Two children of this form have the jsonKey "$key". Each must be '
+          'unique within its form.',
+        );
+      }
+      json[key] = value;
+    }
+
+    for (final field in value.fields) {
+      if (field.jsonKey case final key?) {
+        final Object? fieldJson = field.valueToJson();
+        if (!_isJson(fieldJson)) {
+          throw StateError(
+            'Field "$key" holds a ${field.fieldValue.runtimeType}, which is '
+            'not JSON. Give the field a jsonCodec, or a toJson for one '
+            'option if it is a select.',
+          );
+        }
+        put(key, fieldJson);
+      }
+    }
+    for (final MapEntry(key: subform, value: key) in _savedSubforms) {
+      put(key, subform.valuesToJson());
+    }
+    return json;
+  }
+
+  // Stricter than jsonEncode, which also writes any object that has a toJson
+  // method: such an object comes back as a map, which its field cannot take.
+  static bool _isJson(Object? value) => switch (value) {
+        null || bool() || String() => true,
+        // NaN and the infinities have no JSON.
+        num() => value.isFinite,
+        List() => value.every(_isJson),
+        Map() => value.keys.every((key) => key is String) &&
+            value.values.every(_isJson),
+        _ => false,
+      };
+
+  // Set by the parent around its call to this form's restoreValues(): make one
+  // pass and leave the repeating to the form the app called.
+  bool _restoringInParent = false;
+  // Whether this pass repeats an earlier one, which already said in debug
+  // what it skipped.
+  bool _repeatedPass = false;
+
+  /// Puts back what [valuesToJson] saved. Every value is written with
+  /// [AdvancedFieldController.prefill]: nothing validates, no field counts as
+  /// edited, and read-only fields are left alone.
+  ///
+  /// [json] is what `jsonDecode` returned, or the same data from another
+  /// source, such as a [RestorationBucket], whose maps are
+  /// `Map<Object?, Object?>`: fields, codecs and overrides of this method in
+  /// subforms are given it as `jsonDecode` would have.
+  ///
+  /// Saved data can be older than the app, so this never throws over it.
+  /// Anything that is not a map is ignored, and so is a key the form no
+  /// longer has. A field whose key is missing, or whose value no longer fits,
+  /// keeps what it has. So does a field or a subform whose own restore
+  /// throws, and in a debug build the error goes to
+  /// [FlutterError.reportError]. An override of this method on the form you
+  /// call it on is your own code: what it throws reaches you.
+  ///
+  /// The order of fields does not matter, and neither do the app's own
+  /// reactions to a restored value: when a relation clears a field that was
+  /// already put back, the values are read again until nothing changes. A
+  /// subclass that overrides this must therefore do the same thing when it is
+  /// called twice with the same [json]. It calls `super`, which puts back the
+  /// fields and subforms.
+  @mustCallSuper
+  void restoreValues(Object? json) {
+    if (json is! Map || isDisposed) {
+      return;
+    }
+    if (_restoringInParent) {
+      _restoreOnce(json);
+      return;
+    }
+    final draft = _asDecoded(json);
+
+    // One pass per field in the tree is enough for any chain of relations; the
+    // limit only stops a listener that rewrites its own field from looping
+    // forever.
+    var before = _savedValues();
+    for (var pass = 0; pass <= before.length; pass++) {
+      _repeatedPass = pass > 0;
+      _restoreOnce(draft);
+      final after = _savedValues();
+      if (const DeepCollectionEquality().equals(before, after)) {
+        break;
+      }
+      before = after;
+    }
+  }
+
+  // The draft as jsonDecode would have given it, whatever its source: a
+  // RestorationBucket, for one, gives maps as Map<Object?, Object?>, which a
+  // field holding a Map<String, dynamic> cannot take, and a codec that casts
+  // to one throws on. Maps with string keys and lists are copied, the rest is
+  // kept as it is.
+  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) =>
+      json.keys.every((key) => key is String)
+          ? <String, Object?>{
+              for (final MapEntry(:key, :value) in json.entries)
+                if (key is String) key: _valueAsDecoded(value),
+            }
+          : json;
+
+  static Object? _valueAsDecoded(Object? json) => switch (json) {
+        Map() => _asDecoded(json),
+        List() => [for (final item in json) _valueAsDecoded(item)],
+        _ => json,
+      };
+
+  void _restoreOnce(Map<Object?, Object?> json) {
+    for (final field in value.fields) {
+      final key = field.jsonKey;
+      if (key == null || !json.containsKey(key)) {
+        continue;
+      }
+      if (_holdsAlready(field, key, json[key])) {
+        continue;
+      }
+      // A codec that throws could not decode the saved value. The field
+      // then keeps what it has, as it does for a value of the wrong type.
+      try {
+        field.restoreValue(json[key]);
+      } catch (err, st) {
+        _reportRestoreError(
+          err,
+          st,
+          'restoring field "$key" from the saved value ${json[key]}',
+        );
+      }
+    }
+    for (final MapEntry(key: subform, value: key) in _savedSubforms.toList()) {
+      if (json.containsKey(key)) {
+        subform
+          .._restoringInParent = true
+          .._repeatedPass = _repeatedPass;
+        // An override of restoreValues() that could not read its saved section,
+        // which then keeps what it has, as a field does.
+        try {
+          subform.restoreValues(json[key]);
+        } catch (err, st) {
+          _reportRestoreError(
+            err,
+            st,
+            'restoring subform "$key" from the saved value ${json[key]}',
+          );
+        } finally {
+          subform._restoringInParent = false;
+        }
+      }
+    }
+  }
+
+  // Whether the field holds the saved value already, from an earlier pass:
+  // writing it again would run the codec and every listener of the field for
+  // nothing. This only saves work, so a field whose current value cannot be
+  // encoded is restored all the same; the throw is the field's or its
+  // codec's, not the draft's, and is reported as such.
+  bool _holdsAlready(
+    AdvancedFieldController<dynamic, dynamic> field,
+    String key,
+    Object? saved,
+  ) {
+    try {
+      return const DeepCollectionEquality().equals(field.valueToJson(), saved);
+    } catch (err, st) {
+      _reportRestoreError(
+          err, st, 'encoding the current value of field "$key"');
+      return false;
+    }
+  }
+
+  // Reported in debug builds only, where a throw is more likely a mistake in
+  // a codec or an override than an old draft, and once rather than on every
+  // pass.
+  void _reportRestoreError(Object err, StackTrace st, String context) {
+    if (kDebugMode && !_repeatedPass) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: err,
+          stack: st,
+          library: 'advanced_forms',
+          context: ErrorDescription(context),
+        ),
+      );
+    }
+  }
+
+  // Every value restoreValues() may write or the app's listeners may change in
+  // answer, flat, so that its length counts the fields: this tree's fields,
+  // and those of saved sections that are switched off, which the tree does
+  // not listen to.
+  List<Object?> _savedValues() => [
+        for (final field in value.fields) field.fieldValue,
+        for (final subform in {
+          ...value.subforms,
+          for (final MapEntry(key: subform) in _savedSubforms) subform,
+        })
+          ...subform._savedValues(),
+      ];
+
+  /// Calls [save] with [valuesToJson] whenever a value in the tree changes, and
+  /// returns a function that stops it.
+  ///
+  /// The write comes right after the change, in a microtask: once the
+  /// listeners of the change have run, relations included, so it holds what
+  /// they changed in answer. Changes made together, such as those of
+  /// [resetAll] or [restoreValues], are written once. A test reads what was
+  /// written after an `await`.
+  ///
+  /// [save] may be async, such as a write of a file or a request. Each write
+  /// then waits for the one before it to end, so two never run at once and
+  /// the newest values are written last. Values that change meanwhile are
+  /// written once, right after. What [save] throws, at once or later, goes to
+  /// [FlutterError.reportError].
+  ///
+  /// With a [debounce], [save] waits instead until the values have been
+  /// still for that long, and a write that is still waiting is made at once
+  /// when the app leaves the foreground. Whatever the wait, a write that is
+  /// waiting when this form is disposed is made then, so a draft is not lost
+  /// to it.
+  ///
+  /// Stopping drops a waiting write instead. A write in progress cannot be
+  /// dropped: the future the stop function returns completes when it has
+  /// ended. Before deleting the draft of a form that was just submitted,
+  /// stop and await that future.
+  ///
+  /// ```dart
+  /// final stopAutosave = form.autosave(
+  ///   (json) => prefs.setString('onboarding', jsonEncode(json)),
+  ///   debounce: const Duration(milliseconds: 300),
+  /// );
+  /// ```
+  ///
+  /// Throws a [StateError] if this form has already been disposed, and
+  /// whatever [valuesToJson] throws for this form as it is now.
+  Future<void> Function() autosave(
+    FutureOr<void> Function(Map<String, Object?> json) save, {
+    Duration debounce = Duration.zero,
+  }) {
+    if (isDisposed) {
+      throw StateError(
+        'Cannot autosave a disposed AdvancedFormController.',
+      );
+    }
+    // Now rather than at the first change: a key used twice or a value that
+    // is not JSON is a mistake in the form, and should be seen where it is
+    // made.
+    valuesToJson();
+    final autosave = _Autosave(this, save, debounce);
+    _autosaves.add(autosave);
+    return () {
+      if (_autosaves.remove(autosave)) {
+        return autosave.stop();
+      }
+      // Stopped already, or by dispose(), whose last write may still be in
+      // progress.
+      return autosave.idle;
+    };
+  }
 
   /// Recursively validates every field and subform, and reports whether all of
   /// them ended up valid.
@@ -191,6 +497,11 @@ class AdvancedFormController
     for (final section in switchedOff) {
       section.resetAll();
     }
+    if (switchedOff.isNotEmpty) {
+      // Nobody listens to a section that is off, yet its values are in
+      // valuesToJson.
+      _onValuesChanged.notifyListeners();
+    }
   }
 
   /// Clears all errors on all leaf fields.
@@ -220,9 +531,9 @@ class AdvancedFormController
   /// `validate`, `canSubmit`, `getFieldValues` and every other broadcast. This
   /// form owns the section either way, so its values stay in its fields and
   /// are there again when it comes back, while its errors are cleared on the
-  /// way out — and it is disposed with this form. [resetAll] is the one
-  /// broadcast that still reaches a section that is off, because it is about
-  /// those kept values.
+  /// way out — and it is disposed with this form. Two things still reach a
+  /// section that is off, because they are about its values: [resetAll] and
+  /// [valuesToJson].
   ///
   /// Which to use: [enabled] when the decision is a function of the form's
   /// own values; the two calls by hand when it comes from outside the form —
@@ -233,9 +544,18 @@ class AdvancedFormController
   /// attaches it for good; [addSubform] with a new [enabled] replaces the
   /// condition.
   ///
+  /// [jsonKey] is the key [form] is saved under in [valuesToJson]. A subform
+  /// that never had one is not saved. [form] keeps its key when it is taken
+  /// out with [removeSubform], so a plain [addSubform] brings it back under the
+  /// same key; another [jsonKey] replaces it.
+  ///
   /// Throws a [StateError] if either controller has already been disposed —
   /// disposed controllers cannot be reused.
-  void addSubform(AdvancedFormController form, {bool Function()? enabled}) {
+  void addSubform(
+    AdvancedFormController form, {
+    bool Function()? enabled,
+    String? jsonKey,
+  }) {
     if (isDisposed) {
       throw StateError(
         'Cannot add a subform to a disposed AdvancedFormController.',
@@ -245,6 +565,9 @@ class AdvancedFormController
       throw StateError(
         'Cannot add a disposed AdvancedFormController as a subform.',
       );
+    }
+    if (jsonKey != null) {
+      _subformKeys[form] = jsonKey;
     }
     if (enabled == null) {
       // "Attaches it for good": the condition it had no longer applies.
@@ -315,6 +638,10 @@ class AdvancedFormController
   /// towards this form's state. A noop if [form] was not a subform. Drops the
   /// `enabled` condition [form] was attached with, if any.
   ///
+  /// While it is out, [form] is not saved in [valuesToJson] nor put back by
+  /// [restoreValues]. It keeps the `jsonKey` it was added with, which a plain
+  /// [addSubform] uses again.
+  ///
   /// Does not dispose [form] — this form still owns it and disposes it in
   /// [dispose], so a detached subform can be re-attached with [addSubform].
   ///
@@ -354,10 +681,21 @@ class AdvancedFormController
 
   @override
   void dispose() {
+    // While the fields still hold their values.
+    // A copy: the save callback may stop this autosave or start another.
+    for (final autosave in _autosaves.toList()) {
+      // Detached, not stopped: values that wait for a write in progress are
+      // the form's last, and are still written after it.
+      autosave
+        ..flush()
+        ..detach();
+    }
+    _autosaves.clear();
     _isDisposed = true;
     _runChildCleanups();
     _runRelationCleanups();
     _subformConditions.clear();
+    _subformKeys.clear();
     for (final field in _ownedFields) {
       field.dispose();
     }

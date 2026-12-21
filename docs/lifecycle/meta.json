@@ -1,5 +1,9 @@
 {
   "title": "Lifecycle and ownership",
   "icon": "Recycle",
-  "pages": ["index", "prefilled-forms"]
+  "pages": [
+    "index",
+    "prefilled-forms",
+    "saving-a-draft"
+  ]
 }

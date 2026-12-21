@@ -52,6 +52,7 @@ void disableGift() => removeSubform(gift); // detaches only — gift is not disp
 - A subform attached after the first `validate()` matches one attached at build. The mode is broadcast on attach. `validate()` changes nothing about that.
 - A subform with its own `validationMode:` keeps it and stops following the parent.
 - `addSubform` is a no-op when already attached, `removeSubform` when not.
+- A `jsonKey` given to `addSubform` stays through `removeSubform`: a plain `addSubform` saves the section under it again ([drafts](drafts.md)).
 
 ## Wizard
 

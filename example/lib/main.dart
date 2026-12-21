@@ -8,9 +8,15 @@ import 'package:advanced_forms_example/screens/scroll_form.dart';
 import 'package:advanced_forms_example/screens/simple_form.dart';
 import 'package:advanced_forms_example/screens/step_form.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() {
-  runApp(const MainApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Where the Step Form keeps its draft. Read once before the first frame, so
+  // a form can be restored in its constructor.
+  final preferences = await SharedPreferences.getInstance();
+  runApp(Provider.value(value: preferences, child: const MainApp()));
 }
 
 class Routes {
