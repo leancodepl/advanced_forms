@@ -76,6 +76,9 @@ addRelation(type, (t) => t, (t) {
 });
 ```
 
+With a [draft](../lifecycle/saving-a-draft.mdx), give each section its `jsonKey` when it is first added. `removeSubform`
+keeps the key, so the plain `addSubform` above saves the section again under it. The section that is out is not saved.
+
 The example app's *Complex Form* screen is this pattern; *Delivery List Form* is the dynamic list; *Step Form* is the
 wizard with a conditional step. See the [example app](../example-app.mdx).
 

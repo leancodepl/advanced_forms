@@ -347,8 +347,10 @@ once when you call it, and reports rather than throws when it happens later.
 ## What a restored form is like
 
 - **Sections added with `enabled` come back whether they were on or off**, because the form keeps their values either
-  way. A subform taken out with `removeSubform` is not saved. `autosave` does not watch a section while it is off; the
-  one thing that changes it then, `resetAll()`, is saved.
+  way. A subform taken out with `removeSubform` is not saved while it is out. It keeps its key, so a plain `addSubform`
+  saves it again under it, as when [one section is swapped for
+  another](../subforms/patterns.mdx#swapping-one-section-for-another). `autosave` does not watch a section while it is
+  off; the one thing that changes it then, `resetAll()`, is saved.
 - **No errors and no statuses.** A restored form is a prefilled form. Call `validate()` when you need the verdicts.
 - **Fields without a key are empty.** After a restart the user can be on the last step with no password on the first
   one, so on submit go to the first step that is not valid.

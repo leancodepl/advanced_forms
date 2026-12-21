@@ -179,6 +179,49 @@ class UriField extends AdvancedFieldController<Uri?, String> {
       prefill(json == null ? null : Uri.parse(json as String));
 }
 
+class PersonSection extends AdvancedFormController {
+  PersonSection() {
+    registerFields([name]);
+  }
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+}
+
+class CompanySection extends AdvancedFormController {
+  CompanySection() {
+    registerFields([taxId]);
+  }
+
+  final taxId = AdvancedTextFieldController<String>(jsonKey: 'taxId');
+}
+
+/// The docs' pattern for swapping one section for another, with the keys
+/// given once, when the sections are first added.
+class CustomerForm extends AdvancedFormController {
+  CustomerForm() {
+    registerFields([type]);
+    addSubform(person, jsonKey: 'person');
+    addSubform(company, jsonKey: 'company');
+    removeSubform(company);
+    addRelation(type, (type) => type, (type) {
+      if (type == 'company') {
+        removeSubform(person);
+        addSubform(company);
+      } else {
+        removeSubform(company);
+        addSubform(person);
+      }
+    });
+  }
+
+  final type = AdvancedTextFieldController<String>(
+    jsonKey: 'type',
+    initialValue: 'person',
+  );
+  final person = PersonSection();
+  final company = CompanySection();
+}
+
 void main() {
   group('options that arrive after the draft', () {
     test('the saved choice waits for them and is selected then', () {
@@ -288,6 +331,66 @@ void main() {
       expect(form.street.fieldValue, 'Wróbla 8A');
     });
   }
+
+  group('a section swapped by hand', () {
+    test('is not saved while it is out, and comes back under its key', () {
+      final form = CustomerForm();
+      form.person.name.setValue('Jan');
+
+      form.type.setValue('company');
+      form.company.taxId.setValue('123');
+      expect(form.valuesToJson(), {
+        'type': 'company',
+        'company': {'taxId': '123'},
+      });
+
+      form.type.setValue('person');
+      expect(form.valuesToJson(), {
+        'type': 'person',
+        'person': {'name': 'Jan'},
+      });
+    });
+
+    test('comes back from a draft, the swap included', () {
+      final filled = CustomerForm()..type.setValue('company');
+      filled.company.taxId.setValue('123');
+      final saved = jsonEncode(filled.valuesToJson());
+
+      final form = CustomerForm()..restoreValues(jsonDecode(saved));
+      expect(form.value.subforms, {form.company});
+      expect(form.company.taxId.fieldValue, '123');
+      expect(form.valuesToJson(), jsonDecode(saved));
+    });
+
+    test('takes another key given on the way back', () {
+      final section = PersonSection();
+      final form = AdvancedFormController()
+        ..addSubform(section, jsonKey: 'a')
+        ..removeSubform(section)
+        ..addSubform(section, jsonKey: 'b');
+      expect(form.valuesToJson().keys, ['b']);
+    });
+
+    test('may share its key with the section it is swapped for', () {
+      final person = PersonSection();
+      final company = CompanySection();
+      final form = AdvancedFormController()
+        ..addSubform(person, jsonKey: 'customer')
+        ..removeSubform(person)
+        ..addSubform(company, jsonKey: 'customer');
+      company.taxId.setValue('123');
+      expect(form.valuesToJson(), {
+        'customer': {'taxId': '123'},
+      });
+
+      form
+        ..removeSubform(company)
+        ..addSubform(person);
+      expect(form.valuesToJson(), {
+        'customer': {'name': ''},
+      });
+    });
+  });
 
   group('a list of subforms, saved by its owner', () {
     WizardForm filled() {

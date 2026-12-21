@@ -64,8 +64,19 @@ class AdvancedFormController
   // Conditional sections: the `enabled` closure and its last result.
   // Re-evaluated whenever a value in this tree changes; attaches and detaches.
   final Map<AdvancedFormController, _SubformCondition> _subformConditions = {};
-  // The `jsonKey` each subform was added with.
+  // The `jsonKey` each subform was added with, kept while it is taken out by
+  // hand, for the next addSubform.
   final Map<AdvancedFormController, String> _subformKeys = {};
+
+  // The subforms that are saved and put back, with their keys: those that are
+  // attached, and those that their `enabled` condition switched off. One taken
+  // out with removeSubform keeps its key, but is not saved until it is back.
+  Iterable<MapEntry<AdvancedFormController, String>> get _savedSubforms =>
+      _subformKeys.entries.where(
+        (entry) =>
+            value.subforms.contains(entry.key) ||
+            _subformConditions.containsKey(entry.key),
+      );
   final Set<_Autosave> _autosaves = {};
 
   // null: follow the parent form's mode. Non-null: this form manages its own.
@@ -171,7 +182,7 @@ class AdvancedFormController
         put(key, fieldJson);
       }
     }
-    for (final MapEntry(key: subform, value: key) in _subformKeys.entries) {
+    for (final MapEntry(key: subform, value: key) in _savedSubforms) {
       put(key, subform.valuesToJson());
     }
     return json;
@@ -284,8 +295,7 @@ class AdvancedFormController
         _reportSkipped(err, st, 'field "$key"', json[key]);
       }
     }
-    for (final MapEntry(key: subform, value: key)
-        in _subformKeys.entries.toList()) {
+    for (final MapEntry(key: subform, value: key) in _savedSubforms.toList()) {
       if (json.containsKey(key)) {
         subform
           .._restoringInParent = true
@@ -327,7 +337,10 @@ class AdvancedFormController
   // not listen to.
   List<Object?> _savedValues() => [
         for (final field in value.fields) field.fieldValue,
-        for (final subform in {...value.subforms, ..._subformKeys.keys})
+        for (final subform in {
+          ...value.subforms,
+          for (final MapEntry(key: subform) in _savedSubforms) subform,
+        })
           ...subform._savedValues(),
       ];
 
@@ -510,7 +523,9 @@ class AdvancedFormController
   /// condition.
   ///
   /// [jsonKey] is the key [form] is saved under in [valuesToJson]. A subform
-  /// added without one is not saved. [removeSubform] forgets it.
+  /// that never had one is not saved. [form] keeps its key when it is taken
+  /// out with [removeSubform], so a plain [addSubform] brings it back under the
+  /// same key; another [jsonKey] replaces it.
   ///
   /// Throws a [StateError] if either controller has already been disposed —
   /// disposed controllers cannot be reused.
@@ -601,6 +616,10 @@ class AdvancedFormController
   /// towards this form's state. A noop if [form] was not a subform. Drops the
   /// `enabled` condition [form] was attached with, if any.
   ///
+  /// While it is out, [form] is not saved in [valuesToJson] nor put back by
+  /// [restoreValues]. It keeps the `jsonKey` it was added with, which a plain
+  /// [addSubform] uses again.
+  ///
   /// Does not dispose [form] — this form still owns it and disposes it in
   /// [dispose], so a detached subform can be re-attached with [addSubform].
   ///
@@ -613,7 +632,6 @@ class AdvancedFormController
       );
     }
     _subformConditions.remove(form);
-    _subformKeys.remove(form);
     if (!value.subforms.contains(form)) {
       return;
     }
