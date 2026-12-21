@@ -123,6 +123,22 @@ void main() {
     addTearDown(form.dispose);
     expect(form.account.email.fieldValue, '');
     expect(form.address.country.fieldValue, isNull);
-    expect(form.currentIndex, form.activeSteps.length - 1);
+    // A step this version does not have: the wizard starts at the first.
+    expect(form.currentIndex, 0);
+  });
+
+  test('a draft without a step still fills the form', () {
+    preferences.setString(
+      'step-form-draft',
+      jsonEncode({
+        'form': {
+          'account': {'email': 'jane@email.com'},
+        },
+      }),
+    );
+    final form = StepFormController(preferences: preferences);
+    addTearDown(form.dispose);
+    expect(form.account.email.fieldValue, 'jane@email.com');
+    expect(form.currentIndex, 0);
   });
 }

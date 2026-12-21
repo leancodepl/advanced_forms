@@ -127,10 +127,14 @@ void goTo(int value) {
 // reading it back, in the constructor
 final draft = _readDraft();
 if (draft case {'form': final saved}) form.restoreValues(saved);
-if (draft case {'step': final int saved}) step.value = saved;
+if (draft case {'step': final int saved} when saved >= 0 && saved < steps.length) {
+  step.value = saved;
+}
 ```
 
-Read the two separately, as above, so that a draft without a step still fills the form.
+Read the two separately, as above, so that a draft without a step still fills the form. And check the step: a draft
+saved by another version of the app can hold a step this one does not have, and then the wizard starts at the first. If
+which steps the wizard shows depends on the values, check it after `restoreValues`, as above.
 
 ### Deleting the draft
 

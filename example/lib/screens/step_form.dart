@@ -395,9 +395,17 @@ class StepFormController extends AdvancedFormController {
 
     // The draft: what the user typed survives the app being killed. Restored
     // before autosave starts, so reading the draft does not write it back.
-    if (_readDraft() case {'form': final form, 'step': final int step}) {
+    // The two parts are read apart, so a draft without a step still fills the
+    // form.
+    final draft = _readDraft();
+    if (draft case {'form': final form}) {
       restoreValues(form);
-      _currentIndex = step.clamp(0, _activeSteps.length - 1);
+    }
+    // Checked once the values are back, as they decide which steps are on. A
+    // step this version does not have is no step: start at the first.
+    if (draft case {'step': final int step}
+        when step >= 0 && step < _activeSteps.length) {
+      _currentIndex = step;
     }
     _stopAutosave = autosave(
       _saveDraft,
