@@ -335,8 +335,11 @@ A draft can be older than the app that reads it, so `restoreValues` never throws
 - anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
   come from `jsonDecode`),
 - a field whose key is missing keeps the value it has,
-- a value of the wrong type, an option that is gone, or a codec that throws is skipped. In a debug build the
-  exception goes to `FlutterError.reportError`, because there it is more likely a mistake in the codec.
+- a value of the wrong type, or a codec that throws, is skipped. In a debug build the exception goes to
+  `FlutterError.reportError`, because there it is more likely a mistake in the codec,
+- an option that is no longer on the list is dropped from the choice: a single select ends with nothing selected, a
+  multi-select with the options that are left. Neither goes back to its initial value, which the user may have changed
+  on purpose.
 
 `restoreValues` may call a field's `restoreValue` or its codec more than once, so keep them free of side effects.
 

@@ -257,7 +257,8 @@ void main() {
         });
 
       expect(form.email.fieldValue, '');
-      expect(form.type.fieldValue, AccountType.personal);
+      // The choice is gone: nothing is selected, not the initial value.
+      expect(form.type.fieldValue, isNull);
       expect(form.newsletter.fieldValue, isFalse);
       expect(form.profile.firstName.fieldValue, 'Jan');
       expect(form.profile.birthDate.fieldValue, isNull);

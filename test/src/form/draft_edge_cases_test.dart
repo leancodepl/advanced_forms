@@ -267,6 +267,41 @@ void main() {
     });
   });
 
+  group('an option that is no longer on the list', () {
+    test('leaves a single select empty, not at its initial value', () {
+      final delivery = AdvancedSingleSelectFieldController<String, String>(
+        jsonKey: 'delivery',
+        initialValue: 'courier',
+        options: const ['courier'],
+      );
+      AdvancedFormController()
+        ..registerFields([delivery])
+        ..restoreValues({'delivery': 'locker'});
+      expect(delivery.fieldValue, isNull);
+    });
+
+    test('leaves it empty also when the list arrives after the draft', () {
+      final field = country(initialValue: 'DE')
+        ..restoreValue('XX')
+        ..setOptions(const ['PL', 'DE']);
+      expect(field.fieldValue, isNull);
+    });
+
+    test('is dropped from a multi select, which keeps the rest', () {
+      AdvancedMultiSelectFieldController<String, String> consents() =>
+          AdvancedMultiSelectFieldController<String, String>(
+            jsonKey: 'consents',
+            initialValue: {'marketing'},
+            options: const ['marketing', 'newsletter'],
+          );
+      expect(
+        (consents()..restoreValue(['newsletter', 'sms'])).fieldValue,
+        {'newsletter'},
+      );
+      expect((consents()..restoreValue(['sms'])).fieldValue, isEmpty);
+    });
+  });
+
   group('a choice that waits for its options', () {
     test('is selected even if the field was frozen meanwhile', () {
       final field = country()

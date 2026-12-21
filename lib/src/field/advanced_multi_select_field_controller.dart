@@ -138,7 +138,9 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
       <String>[] is List<V>;
 
   /// Selects the options that [valueToJson] saved, with [prefill]. Options that
-  /// are no longer in [options] are skipped.
+  /// are no longer in [options] are dropped, and if none is left nothing is
+  /// selected: the field does not go back to its initial value, which the user
+  /// may have changed on purpose.
   ///
   /// While [options] is empty there is nothing to look them up in, so they wait
   /// for the next [setOptions] that brings a list, and [valueToJson] goes on

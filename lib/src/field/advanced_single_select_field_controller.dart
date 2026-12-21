@@ -135,8 +135,9 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
       <V>[] is List<Map<String, Object?>?> ||
       <String>[] is List<V>;
 
-  /// Selects the option that [valueToJson] saved, with [prefill]. An option
-  /// that is no longer in [options] is skipped.
+  /// Selects the option that [valueToJson] saved, with [prefill]. If it is no
+  /// longer in [options], nothing is selected: the field does not go back to
+  /// its initial value, which the user may have changed on purpose.
   ///
   /// While [options] is empty there is nothing to look the option up in, so it
   /// waits for the next [setOptions] that brings a list, and [valueToJson] goes
@@ -163,6 +164,9 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
         return;
       }
     }
+    // The choice is gone; what was selected before it was made is not a choice
+    // of the user's.
+    super.prefill(null, force: force);
   }
 
   /// Sets the value of the field to the [option].
