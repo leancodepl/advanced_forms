@@ -6,8 +6,6 @@ import 'package:advanced_forms/advanced_forms.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'function_codec.dart';
-
 class Money {
   const Money(this.cents); // no ==, like many DTOs
   final int cents;
@@ -134,7 +132,7 @@ void main() {
           AdvancedFieldController<List<String>, String>(
             jsonKey: 'tags',
             initialValue: const [],
-            jsonCodec: FunctionCodec(
+            jsonCodec: FieldCodec(
               encode: (tags) => tags,
               decode: (json) => List<String>.from(json! as List),
             ),
@@ -247,7 +245,7 @@ void main() {
           AdvancedFieldController<Money, String>(
             jsonKey: 'price',
             initialValue: const Money(0),
-            jsonCodec: FunctionCodec(
+            jsonCodec: FieldCodec(
               encode: (money) => {'cents': money.cents},
               // Written for what jsonDecode gives, as a codec usually is.
               decode: (json) => Money(
@@ -423,7 +421,7 @@ void main() {
       final price = AdvancedFieldController<Money?, String>(
         jsonKey: 'price',
         initialValue: null,
-        jsonCodec: FunctionCodec(
+        jsonCodec: FieldCodec(
           encode: (money) => money?.cents,
           decode: (json) {
             reads++;

@@ -47,7 +47,7 @@ class AdvancedFieldController<T, E extends Object>
   /// [jsonKey] is the key this field is saved under in the form's
   /// `valuesToJson`. [jsonCodec] is for a value that is not JSON already, such
   /// as a `DateTime`: [valueToJson] encodes the value with it and
-  /// [restoreValue] decodes.
+  /// [restoreValue] decodes. `FieldCodec` makes one from two functions.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,

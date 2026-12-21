@@ -172,44 +172,23 @@ only one of the two can ever be stopped.
 ## Values that are not JSON
 
 Text, numbers and booleans are saved as they are. For anything else give the field a `jsonCodec`, a `Codec` from
-`dart:convert` that encodes the value to JSON and decodes it back:
+`dart:convert` that encodes the value to JSON and decodes it back. `FieldCodec` makes one from two functions:
 
 ```dart
+final dateCodec = FieldCodec<DateTime?>(
+  encode: (date) => date?.toIso8601String(),
+  decode: (json) => json == null ? null : DateTime.parse(json as String),
+);
+
 final birthDate = AdvancedFieldController<DateTime?, MyError>(
   jsonKey: 'birthDate',
   initialValue: null,
-  jsonCodec: const DateCodec(),
+  jsonCodec: dateCodec,
 );
 ```
 
-A codec is written once for a type and used by every field that holds it:
-
-```dart
-class DateCodec extends Codec<DateTime?, Object?> {
-  const DateCodec();
-
-  @override
-  Converter<DateTime?, Object?> get encoder => const _DateEncoder();
-
-  @override
-  Converter<Object?, DateTime?> get decoder => const _DateDecoder();
-}
-
-class _DateEncoder extends Converter<DateTime?, Object?> {
-  const _DateEncoder();
-
-  @override
-  Object? convert(DateTime? input) => input?.toIso8601String();
-}
-
-class _DateDecoder extends Converter<Object?, DateTime?> {
-  const _DateDecoder();
-
-  @override
-  DateTime? convert(Object? input) =>
-      input == null ? null : DateTime.parse(input as String);
-}
-```
+Make the codec once for a type and give it to every field that holds it. A class of your own that extends `Codec` works
+as well.
 
 This includes a typed list such as `List<String>`: JSON gives it back as a `List<dynamic>`, so its decoder returns
 `List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no codec is refused when it

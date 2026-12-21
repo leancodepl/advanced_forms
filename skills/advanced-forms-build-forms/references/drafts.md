@@ -21,40 +21,22 @@ form.autosave(writeDraft, debounce: const Duration(milliseconds: 300));
 
 ## Values that are not JSON
 
-`String`, `num`, `bool` are saved as they are. Anything else needs a `jsonCodec`, a `Codec<T, Object?>` from `dart:convert`, including a typed list (its decoder returns `List<String>.from(json! as List)`). Write the codec once per type:
+`String`, `num`, `bool` are saved as they are. Anything else needs a `jsonCodec`, a `Codec<T, Object?>` from `dart:convert`, including a typed list (its decoder returns `List<String>.from(json! as List)`). `FieldCodec` makes one from two functions; make it once per type and share it:
 
 ```dart
+final dateCodec = FieldCodec<DateTime?>(
+  encode: (date) => date?.toIso8601String(),
+  decode: (json) => json == null ? null : DateTime.parse(json as String),
+);
+
 AdvancedFieldController<DateTime?, MyError>(
   jsonKey: 'birthDate',
   initialValue: null,
-  jsonCodec: const DateCodec(),
+  jsonCodec: dateCodec,
 );
-
-class DateCodec extends Codec<DateTime?, Object?> {
-  const DateCodec();
-
-  @override
-  Converter<DateTime?, Object?> get encoder => const _DateEncoder();
-
-  @override
-  Converter<Object?, DateTime?> get decoder => const _DateDecoder();
-}
-
-class _DateEncoder extends Converter<DateTime?, Object?> {
-  const _DateEncoder();
-
-  @override
-  Object? convert(DateTime? input) => input?.toIso8601String();
-}
-
-class _DateDecoder extends Converter<Object?, DateTime?> {
-  const _DateDecoder();
-
-  @override
-  DateTime? convert(Object? input) =>
-      input == null ? null : DateTime.parse(input as String);
-}
 ```
+
+A class that extends `Codec` works as well. `decode` gets JSON as `jsonDecode` gives it (`Map<String, dynamic>`, `List<dynamic>`).
 
 A field class of your own overrides `Object? valueToJson()` and `void restoreValue(Object? json)` instead; `restoreValue` ends in `prefill` and must forward `super.jsonKey` in its constructor. `restoreValue` and the codec may run more than once, so no side effects.
 
