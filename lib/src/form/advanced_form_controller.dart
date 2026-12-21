@@ -281,18 +281,19 @@ class AdvancedFormController
       if (key == null || !json.containsKey(key)) {
         continue;
       }
+      if (_holdsAlready(field, key, json[key])) {
+        continue;
+      }
       // A codec that throws could not decode the saved value. The field
       // then keeps what it has, as it does for a value of the wrong type.
       try {
-        // Already there, from an earlier pass: writing it again would run
-        // the codec and every listener of the field for nothing.
-        if (const DeepCollectionEquality()
-            .equals(field.valueToJson(), json[key])) {
-          continue;
-        }
         field.restoreValue(json[key]);
       } catch (err, st) {
-        _reportSkipped(err, st, 'field "$key"', json[key]);
+        _reportRestoreError(
+          err,
+          st,
+          'restoring field "$key" from the saved value ${json[key]}',
+        );
       }
     }
     for (final MapEntry(key: subform, value: key) in _savedSubforms.toList()) {
@@ -305,7 +306,11 @@ class AdvancedFormController
         try {
           subform.restoreValues(json[key]);
         } catch (err, st) {
-          _reportSkipped(err, st, 'subform "$key"', json[key]);
+          _reportRestoreError(
+            err,
+            st,
+            'restoring subform "$key" from the saved value ${json[key]}',
+          );
         } finally {
           subform._restoringInParent = false;
         }
@@ -313,19 +318,36 @@ class AdvancedFormController
     }
   }
 
+  // Whether the field holds the saved value already, from an earlier pass:
+  // writing it again would run the codec and every listener of the field for
+  // nothing. This only saves work, so a field whose current value cannot be
+  // encoded is restored all the same; the throw is the field's or its
+  // codec's, not the draft's, and is reported as such.
+  bool _holdsAlready(
+    AdvancedFieldController<dynamic, dynamic> field,
+    String key,
+    Object? saved,
+  ) {
+    try {
+      return const DeepCollectionEquality().equals(field.valueToJson(), saved);
+    } catch (err, st) {
+      _reportRestoreError(
+          err, st, 'encoding the current value of field "$key"');
+      return false;
+    }
+  }
+
   // Reported in debug builds only, where a throw is more likely a mistake in
   // a codec or an override than an old draft, and once rather than on every
   // pass.
-  void _reportSkipped(Object err, StackTrace st, String what, Object? saved) {
+  void _reportRestoreError(Object err, StackTrace st, String context) {
     if (kDebugMode && !_repeatedPass) {
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: err,
           stack: st,
           library: 'advanced_forms',
-          context: ErrorDescription(
-            'restoring $what from the saved value $saved',
-          ),
+          context: ErrorDescription(context),
         ),
       );
     }

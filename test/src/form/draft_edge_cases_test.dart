@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:advanced_forms/advanced_forms.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -262,6 +263,54 @@ void main() {
         ..registerFields([second])
         ..restoreValues(throughBucket(saved));
       expect(second.fieldValue.cents, 1250);
+    });
+  });
+
+  group('a field that cannot encode its current value', () {
+    late List<FlutterErrorDetails> reported;
+    setUp(() {
+      reported = [];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
+    });
+
+    test('is restored all the same, and the encoding is what is reported', () {
+      final date = AdvancedFieldController<DateTime?, String>(
+        jsonKey: 'date',
+        initialValue: null,
+        jsonCodec: FieldCodec(
+          // A mistake: the initial null cannot be encoded.
+          encode: (date) => date!.toIso8601String(),
+          decode: (json) => DateTime.parse(json! as String),
+        ),
+      );
+      AdvancedFormController()
+        ..registerFields([date])
+        ..restoreValues({'date': '2020-01-01T00:00:00.000'});
+
+      expect(date.fieldValue, DateTime(2020));
+      expect(
+        reported.single.context.toString(),
+        'encoding the current value of field "date"',
+      );
+    });
+
+    test('without a codec, is reported as the field, not the draft', () {
+      final date = AdvancedFieldController<DateTime?, String>(
+        jsonKey: 'date',
+        initialValue: null,
+      );
+      AdvancedFormController()
+        ..registerFields([date])
+        ..restoreValues({'date': '2020-01-01T00:00:00.000'});
+
+      expect(date.fieldValue, isNull);
+      expect(reported.single.exception, isA<StateError>());
+      expect(
+        reported.single.context.toString(),
+        'encoding the current value of field "date"',
+      );
     });
   });
 
