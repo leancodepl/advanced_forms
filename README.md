@@ -463,7 +463,7 @@ Which step is on screen is navigation, not form state: keep it on your own contr
 
 ### Saving a draft
 
-A long form can survive an app restart. Give the fields that should be saved a `jsonKey`; `form.valuesToJson()` returns their values as plain JSON, `form.restoreValues(json)` puts them back without validating anything, and `form.autosave(save)` calls you whenever a value changes. The package stores nothing — keep the JSON in the storage the app already has, or in a [Hive](https://pub.dev/packages/hive_ce) box if it has none.
+A long form can survive an app restart. Give the fields that should be saved a `jsonKey`; `form.valuesToJson()` returns their values as plain JSON, `form.restoreValues(json)` puts them back without validating anything, and `form.autosave(save)` calls `save` whenever a value changes. The package stores nothing — keep the JSON in the storage the app already has, or in a [Hive](https://pub.dev/packages/hive_ce) box if it has none.
 
 ```dart
 final email = AdvancedTextFieldController<MyError>(jsonKey: 'email');
@@ -473,7 +473,7 @@ form.restoreValues(jsonDecode(prefs.getString('draft') ?? 'null'));
 form.autosave((json) => prefs.setString('draft', jsonEncode(json)));
 ```
 
-The [docs](https://advanced-forms.leancode.co/docs/drafts) cover values that are not JSON, select options that arrive later, lists of subforms and drafts older than the app. Working example: `StepFormScreen` in the example app keeps its draft in `shared_preferences`.
+The [docs](https://advanced-forms.leancode.co/docs/drafts) cover values that are not JSON, select options that arrive later, lists of subforms and drafts from an older version of the app. Working example: `StepFormScreen` in the example app keeps its draft in `shared_preferences`.
 
 ## Reusable field widgets
 

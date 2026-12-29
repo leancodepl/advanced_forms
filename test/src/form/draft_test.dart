@@ -319,9 +319,9 @@ void main() {
       form.autosave(writes.add);
 
       form.email.setValue('a');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       form.profile.firstName.setValue('J');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(writes, hasLength(2));
       expect(writes.last['email'], 'a');
@@ -336,15 +336,15 @@ void main() {
       final writes = <Map<String, Object?>>[];
       form.autosave(writes.add);
       form.company.taxId.setValue('PL123');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       form.isCompany.setValue(false);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(writes.last, {'isCompany': false});
 
       form.isCompany.setValue(true);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect((writes.last['company']! as Map)['taxId'], '');
       expect(writes.last, form.valuesToJson());
@@ -358,12 +358,12 @@ void main() {
       form
         ..autosave(writes.add)
         ..resetAll();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes.single['email'], '');
       expect(writes.single, form.valuesToJson());
 
       form.restoreValues(jsonDecode(saved));
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, hasLength(2));
       expect(writes.last, jsonDecode(saved));
     });
@@ -376,7 +376,7 @@ void main() {
       form.dispose();
       expect(writes.single['email'], 'a');
 
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, hasLength(1));
     });
 
@@ -387,7 +387,7 @@ void main() {
       final stop = form.autosave(writes.add);
       form.email.setValue('a');
       await stop();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, isEmpty);
     });
 
@@ -479,13 +479,13 @@ void main() {
 
       for (final email in ['a', 'ab', 'abc']) {
         form.email.setValue(email);
-        await Future<void>.delayed(Duration.zero);
+        await pumpEventQueue();
       }
       // The first is in progress; of the others, only the newest waits.
       expect(started, ['a']);
 
       ends.single.complete();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(started, ['a', 'abc']);
     });
 
@@ -507,9 +507,9 @@ void main() {
       });
 
       form.email.setValue('a');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       form.email.setValue('ab');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(reported.single.exception, isA<FileSystemException>());
       expect(reported.single.library, 'advanced_forms');
@@ -527,17 +527,17 @@ void main() {
         return end.future;
       });
       form.email.setValue('a');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       form.email.setValue('ab');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       var stopped = false;
       unawaited(stop().then((_) => stopped = true));
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(stopped, isFalse);
 
       end.complete();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(stopped, isTrue);
       expect(started, ['a']);
     });

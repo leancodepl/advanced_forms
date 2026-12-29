@@ -11,7 +11,7 @@ class OnboardingForm extends AdvancedFormController {
   OnboardingForm(this._storage) {
     registerFields([name, email, password, newsletter]);
     restoreValues(_readDraft()); // fills the fields, validates nothing
-    _stopAutosave = autosave(_writeDraft); // from now on, every change
+    _stopAutosave = autosave(_saveDraft); // from now on, every change
   }
 
   static const draftKey = 'onboarding-draft';
@@ -42,14 +42,14 @@ class OnboardingForm extends AdvancedFormController {
     }
   }
 
-  void _writeDraft(Map<String, Object?> json) =>
+  void _saveDraft(Map<String, Object?> json) =>
       _storage.setString(draftKey, jsonEncode(json));
 
   /// After a submit: empty the form and delete the draft.
   Future<void> startOver() async {
     final stopped = _stopAutosave(); // every reset value is a change
     resetAll();
-    _stopAutosave = autosave(_writeDraft);
+    _stopAutosave = autosave(_saveDraft);
     await stopped;
     _storage.remove(draftKey);
   }

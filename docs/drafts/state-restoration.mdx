@@ -41,9 +41,9 @@ class _SignUpScreenState extends State<SignUpScreen> with RestorationMixin {
 }
 ```
 
-It keeps what `valuesToJson()` gives, so a field without a `jsonKey` is not kept, and it writes after every change. Do
-not wrap the form in a `RestorableChangeNotifier` instead: the form notifies its own listeners when its state changes,
-such as `wasModified`, not on every value, so most of what the user typed would be lost.
+It keeps what `valuesToJson()` gives, so a field without a `jsonKey` is not kept, and it saves them after every change.
+Do not wrap the form in a `RestorableChangeNotifier` instead: the form notifies its own listeners when its state
+changes, such as `wasModified`, not on every value, so most of what the user typed would be lost.
 
 The screen comes back only if the app restores its way to it: give `MaterialApp` a `restorationScopeId`, and open the
 screen with `Navigator.restorablePush`, whose route builder is a top-level function annotated with

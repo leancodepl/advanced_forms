@@ -337,7 +337,7 @@ class DraftSection extends StatelessComponent {
           const li([
             strong([.text('The last keystrokes are not lost.')]),
             .text(
-              ' Writes can wait for a pause in typing; one that is still '
+              ' Saving can wait for a pause in typing; a save that is still '
               'waiting is made when the app leaves the foreground.',
             ),
           ]),

@@ -1,4 +1,5 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
+import 'package:advanced_forms/src/field/json_types.dart';
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
@@ -126,10 +127,8 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     _notifyOfJsonAlone(revision, before);
   }
 
-  Object? _encode(V option) => switch (_optionToJson) {
-        final toJson? => toJson(option),
-        null => option is Enum ? option.name : option,
-      };
+  Object? _encode(V option) =>
+      _optionToJson?.call(option) ?? (option is Enum ? option.name : option);
 
   /// The selected options as a JSON list: what `toJson` makes of each, an
   /// enum's name, or the option itself.
@@ -143,7 +142,7 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   /// the value, so the mistake shows before an option is picked.
   @override
   Object? valueToJson() {
-    if (_optionToJson == null && !_optionsCanBeJson) {
+    if (_optionToJson == null && !optionIsJson<V>()) {
       throw StateError(
         'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
         'which are not JSON. Give the field a toJson that turns one option '
@@ -158,17 +157,6 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
             if (!options.contains(option)) _encode(option),
         ];
   }
-
-  // Whether an option is JSON as it is saved without a toJson. See the
-  // single select.
-  bool get _optionsCanBeJson =>
-      <V>[] is List<String?> ||
-      <V>[] is List<num?> ||
-      <V>[] is List<bool?> ||
-      <V>[] is List<Enum?> ||
-      <V>[] is List<List<Object?>?> ||
-      <V>[] is List<Map<String, Object?>?> ||
-      <String>[] is List<V>;
 
   /// Selects the options that [valueToJson] saved, with [prefill]. Options that
   /// are no longer in [options] are dropped, and if none is left nothing is

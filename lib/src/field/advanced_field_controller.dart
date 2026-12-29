@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:advanced_forms/src/field/advanced_field_state.dart';
+import 'package:advanced_forms/src/field/json_types.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -184,7 +185,7 @@ class AdvancedFieldController<T, E extends Object>
     if (codec != null) {
       return codec.encode(fieldValue);
     }
-    if (!_takesJson) {
+    if (!comesBackFromJson<T>()) {
       throw StateError(
         'Field "${jsonKey ?? name ?? '<unnamed>'}" holds a $T, which does not come back '
         'from JSON as it is. Give the field a jsonCodec.',
@@ -193,24 +194,13 @@ class AdvancedFieldController<T, E extends Object>
     return fieldValue;
   }
 
-  // Whether what jsonDecode returns can be a value of this field.
-  bool get _takesJson =>
-      _fits<String, T>() ||
-      _fits<int, T>() ||
-      _fits<double, T>() ||
-      _fits<bool, T>() ||
-      _fits<List<dynamic>, T>() ||
-      _fits<Map<String, dynamic>, T>();
-
-  static bool _fits<J, V>() => <J>[] is List<V>;
-
   /// Puts back a value that [valueToJson] produced, with [prefill]: nothing
   /// validates and the field does not count as edited.
   ///
   /// JSON of another type than the value is skipped and the field keeps what
   /// it has. With a `jsonCodec`, whatever its decoder throws is thrown from
-  /// here; the form's `restoreValues` catches it, so a draft older than the app
-  /// cannot break the form.
+  /// here; the form's `restoreValues` catches it, so a draft from an older
+  /// version of the app cannot break the form.
   void restoreValue(Object? json) {
     final codec = _jsonCodec;
     if (codec != null) {

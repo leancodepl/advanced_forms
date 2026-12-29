@@ -7,7 +7,7 @@ class _Autosave with WidgetsBindingObserver {
   _Autosave(this._form, this._save, this._debounce) {
     _form.onValuesChanged.addListener(_onValuesChanged);
     try {
-      _handed = _form.valuesToJson();
+      _lastSaved = _form.valuesToJson();
       // Reported by autosave() itself, which reads the values first.
     } catch (_) {}
   }
@@ -26,11 +26,11 @@ class _Autosave with WidgetsBindingObserver {
   // for it: two writes of one file or one draft never run at once.
   Future<void>? _writing;
   Map<String, Object?>? _next;
-  // The JSON handed to save last, and before the first write the JSON the
-  // form had when this started: a change that leaves it as it is, such as one
-  // of a field without a jsonKey, is nothing to write. Null once a write has
-  // failed, since what is stored is then unknown.
-  Map<String, Object?>? _handed;
+  // The JSON given to save last, and before the first save the JSON the form
+  // had when this started: a change that leaves it as it is, such as one of a
+  // field without a jsonKey, is nothing to save. Null once a save has failed,
+  // since what is stored is then unknown.
+  Map<String, Object?>? _lastSaved;
 
   // Null where there is no app to go to the background: a unit test that
   // never started the binding, or a form made before runApp.
@@ -84,7 +84,7 @@ class _Autosave with WidgetsBindingObserver {
       _report(err, st);
       return;
     }
-    if (const DeepCollectionEquality().equals(json, _next ?? _handed)) {
+    if (const DeepCollectionEquality().equals(json, _next ?? _lastSaved)) {
       return;
     }
     if (_writing != null) {
@@ -103,11 +103,11 @@ class _Autosave with WidgetsBindingObserver {
   // The future of an async save, or null once a sync one has returned.
   Future<void>? _call(Map<String, Object?> json) {
     final Object? written;
-    _handed = json;
+    _lastSaved = json;
     try {
       written = _save(json);
     } catch (err, st) {
-      _handed = null;
+      _lastSaved = null;
       _report(err, st);
       return null;
     }
@@ -122,7 +122,7 @@ class _Autosave with WidgetsBindingObserver {
       try {
         await current;
       } catch (err, st) {
-        _handed = null;
+        _lastSaved = null;
         _report(err, st);
       }
       final next = _next;

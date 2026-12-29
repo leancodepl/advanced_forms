@@ -1,4 +1,5 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
+import 'package:advanced_forms/src/field/json_types.dart';
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
@@ -128,10 +129,8 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     _notifyOfJsonAlone(revision, before);
   }
 
-  Object? _encode(V option) => switch (_optionToJson) {
-        final toJson? => toJson(option),
-        null => option is Enum ? option.name : option,
-      };
+  Object? _encode(V option) =>
+      _optionToJson?.call(option) ?? (option is Enum ? option.name : option);
 
   /// The selected option as JSON: what `toJson` makes of it, an enum's name,
   /// or the option itself.
@@ -141,7 +140,7 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
   /// the value, so the mistake shows before an option is picked.
   @override
   Object? valueToJson() {
-    if (_optionToJson == null && !_optionsCanBeJson) {
+    if (_optionToJson == null && !optionIsJson<V>()) {
       throw StateError(
         'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
         'which are not JSON. Give the field a toJson that turns one option '
@@ -154,19 +153,6 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
           final option => _encode(option),
         };
   }
-
-  // Whether an option is JSON as it is saved without a toJson: a text, a
-  // number, a boolean, an enum (saved by name), a list or a map. A type as
-  // wide as Object can only be told by its value, which the form checks
-  // when it saves.
-  bool get _optionsCanBeJson =>
-      <V>[] is List<String?> ||
-      <V>[] is List<num?> ||
-      <V>[] is List<bool?> ||
-      <V>[] is List<Enum?> ||
-      <V>[] is List<List<Object?>?> ||
-      <V>[] is List<Map<String, Object?>?> ||
-      <String>[] is List<V>;
 
   /// Selects the option that [valueToJson] saved, with [prefill]. If it is no
   /// longer in [options], nothing is selected: the field does not go back to

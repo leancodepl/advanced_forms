@@ -14,7 +14,7 @@ system killed the app. Saving and reading a form is one call each way: `valuesTo
 and `restoreValues(json)` puts them back. The package does not store anything; [where the JSON is
 kept](#where-to-keep-the-draft) is up to the app.
 
-Type something below, then kill the app, or reload this page. What the app wrote is shown next to the phone.
+Type something below, then kill the app, or reload this page. What the app saved is shown next to the phone.
 
 <AdvancedFormsExample preview="DraftDemo" title="onboarding_draft.dart">
 
@@ -23,7 +23,7 @@ class OnboardingForm extends AdvancedFormController {
   OnboardingForm(this._storage) {
     registerFields([name, email, password, newsletter]);
     restoreValues(_readDraft()); // fills the fields, validates nothing
-    _stopAutosave = autosave(_writeDraft); // from now on, every change
+    _stopAutosave = autosave(_saveDraft); // from now on, every change
   }
 
   static const draftKey = 'onboarding-draft';
@@ -54,14 +54,14 @@ class OnboardingForm extends AdvancedFormController {
     }
   }
 
-  void _writeDraft(Map<String, Object?> json) =>
+  void _saveDraft(Map<String, Object?> json) =>
       _storage.setString(draftKey, jsonEncode(json));
 
   /// After a submit: empty the form and delete the draft.
   Future<void> startOver() async {
     final stopped = _stopAutosave(); // every reset value is a change
     resetAll();
-    _stopAutosave = autosave(_writeDraft);
+    _stopAutosave = autosave(_saveDraft);
     await stopped;
     _storage.remove(draftKey);
   }
@@ -240,7 +240,7 @@ naming a field never puts its value in a draft. A field controller class of your
 add `super.jsonKey` to its constructor.
 
 A section added with `enabled:` is saved only while it is on. The form keeps the values of a section that is off, so
-they are saved again when it comes back, but a draft written meanwhile does not hold them.
+they are saved again when it comes back, but a draft saved meanwhile does not hold them.
 
 ## Save and restore
 
@@ -248,7 +248,7 @@ they are saved again when it comes back, but a draft written meanwhile does not 
 class Onboarding {
   Onboarding(this._prefs) {
     form.restoreValues(_readDraft());
-    _stopAutosave = form.autosave(_writeDraft);
+    _stopAutosave = form.autosave(_saveDraft);
   }
 
   static const _key = 'onboarding-draft';
@@ -265,12 +265,12 @@ class Onboarding {
     }
   }
 
-  Future<void> _writeDraft(Map<String, Object?> json) =>
+  Future<void> _saveDraft(Map<String, Object?> json) =>
       _prefs.setString(_key, jsonEncode(json));
 
   // After a submit that went through.
   Future<void> deleteDraft() async {
-    await _stopAutosave(); // first, or a write still to come puts it back
+    await _stopAutosave(); // first, or a save still to come puts it back
     await _prefs.remove(_key);
   }
 
@@ -286,9 +286,9 @@ whatever `jsonDecode` returned and ignores anything that is not a draft, so ther
 The same data from another source, such as a Hive box or a `RestorationBucket`, whose maps are not
 `Map<String, dynamic>`, is read as `jsonDecode` would have given it.
 
-`autosave` calls you with `valuesToJson()` whenever a value anywhere in the tree changes, or a subform is added or
-removed. Call it after `restoreValues`, otherwise reading the draft writes it back. [Autosave](./autosave.mdx) has the
-rest: when the write comes and how to write less often.
+`autosave` calls the function you give it with `valuesToJson()` whenever a value anywhere in the tree changes, or a
+subform is added or removed. Call it after `restoreValues`, otherwise reading the draft saves it back.
+[Autosave](./autosave.mdx) has the rest: when the save comes and how to save less often.
 
 ## Delete the draft after a submit
 
@@ -300,9 +300,9 @@ await _stopAutosave();
 await _prefs.remove(_key);
 ```
 
-Deleting alone is not enough. A write that waits out a debounce, one that is in progress, or the one made when the
-form is disposed would land after it and put the draft back. The function drops a write that is still waiting, and the
-future it returns completes once a write in progress has ended. [Deleting the draft](./autosave.mdx#deleting-the-draft)
+Deleting alone is not enough. A save that waits out a debounce, one that is in progress, or the one made when the
+form is disposed would land after it and put the draft back. The function drops a save that is still waiting, and the
+future it returns completes once a save in progress has ended. [Deleting the draft](./autosave.mdx#deleting-the-draft)
 has the two longer cases: a form that is emptied and used again, and a wizard that saves its step.
 
 ## Where to keep the draft
@@ -349,10 +349,10 @@ A draft on your server works the same way: `autosave` takes an async function, a
 ## Where to go next
 
 <Cards>
-  <Card title="Autosave" href="./autosave.mdx" description="When a write comes, how to write less often, and how to delete a draft so that it stays deleted." />
+  <Card title="Autosave" href="./autosave.mdx" description="When a save comes, how to save less often, and how to delete a draft so that it stays deleted." />
   <Card title="Values that are not JSON" href="./values.mdx" description="Dates and other types through a codec. Selects, and options that arrive later." />
   <Card title="A list of subforms" href="./lists.mdx" description="Members the user adds and removes, saved as an array." />
-  <Card title="Old drafts and restored forms" href="./restored-form.mdx" description="What happens to a draft older than the app, and what a restored form is like." />
+  <Card title="Old drafts and restored forms" href="./restored-form.mdx" description="What happens to a draft from an older version of the app, and what a restored form is like." />
   <Card title="With Flutter's state restoration" href="./state-restoration.mdx" description="RestorableFormValues, and how restoration data differs from a draft." />
-  <Card title="Testing a draft" href="./testing.mdx" description="A round trip through jsonEncode, the write in a microtask, the write on leaving the foreground." />
+  <Card title="Testing a draft" href="./testing.mdx" description="A round trip through jsonEncode, the save in a microtask, the save on leaving the foreground." />
 </Cards>

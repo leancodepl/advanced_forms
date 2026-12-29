@@ -1,6 +1,6 @@
 ---
 title: Old drafts and restored forms
-description: restoreValues never throws over a draft older than the app. What it skips, what it drops, and what a restored form is like afterwards, with no errors and no statuses.
+description: restoreValues never throws over a draft from an older version of the app. What it skips, what it drops, and what a restored form is like afterwards, with no errors and no statuses.
 ---
 
 {/*
@@ -11,7 +11,7 @@ AI-Provenance:
 
 ## Drafts get old
 
-A draft can be older than the app that reads it, so `restoreValues` never throws over it:
+A draft can come from an older version of the app, so `restoreValues` never throws over it:
 
 - anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
   come from `jsonDecode`),

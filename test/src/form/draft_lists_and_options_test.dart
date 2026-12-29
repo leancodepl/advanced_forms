@@ -251,7 +251,7 @@ void main() {
       form.autosave((json) => disk = json);
 
       form.note.setValue('typed while the countries load');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(disk['country'], 'PL');
       expect(disk['markets'], ['DE']);
@@ -284,7 +284,7 @@ void main() {
       form.autosave((json) => disk = json);
 
       form.country.setOptions(const [poland, germany]);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(disk, {
         'country': null,
         'markets': ['XX'],
@@ -292,7 +292,7 @@ void main() {
       });
 
       form.markets.setOptions(const [poland, germany]);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(disk!['markets'], isEmpty);
     });
 
@@ -302,7 +302,7 @@ void main() {
       form.autosave(writes.add);
 
       form.country.setOptions(const [poland, germany]);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(form.country.fieldValue, poland);
       // The draft already says PL.
@@ -315,7 +315,7 @@ void main() {
       form.autosave((json) => disk = json);
 
       form.country.reset();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(disk!['country'], isNull);
     });
@@ -327,7 +327,7 @@ void main() {
       form
         ..autosave((json) => disk = json)
         ..restoreValues({'country': 'PL'});
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(disk!['country'], 'PL');
     });
@@ -476,7 +476,7 @@ void main() {
       form.autosave(writes.add);
 
       form.team.removeMember(form.team.members.first);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(writes.last['team'], {
         'members': [
@@ -509,18 +509,18 @@ void main() {
       form.autosave(writes.add);
 
       secret.setValue('1234');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, isEmpty);
 
       saved.setValue('Ada');
       secret.setValue('12345');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, [
         {'name': 'Ada'},
       ]);
 
       secret.setValue('');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, hasLength(1));
     });
 
@@ -533,9 +533,9 @@ void main() {
       form.autosave(writes.add);
 
       field.setValue('a');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       field.setValue('');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(writes, [
         {'name': 'a'},
@@ -574,9 +574,9 @@ void main() {
       });
 
       saved.setValue('Ada');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       secret.setValue('1234');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       gate.complete();
       await stop();
 
@@ -605,12 +605,12 @@ void main() {
       });
 
       saved.setValue('Ada');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(reported.single, isStateError);
 
       diskIsFull = false;
       secret.setValue('1234');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes, [
         {'name': 'Ada'},
       ]);

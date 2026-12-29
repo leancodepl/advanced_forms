@@ -525,13 +525,13 @@ void main() {
       form
         ..autosave(writes.add)
         ..resetAll();
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(writes, isEmpty);
 
       // The reset reached the section all the same.
       form.toggle.setValue(true);
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(writes.single, {
         'toggle': true,
         'section': {'city': '', 'country': ''},

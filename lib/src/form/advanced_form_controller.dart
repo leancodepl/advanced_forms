@@ -223,7 +223,8 @@ class AdvancedFormController
   /// `Map<Object?, Object?>`: fields, codecs and overrides of this method in
   /// subforms are given it as `jsonDecode` would have.
   ///
-  /// Saved data can be older than the app, so this never throws over it.
+  /// Saved data can come from an older version of the app, so this never
+  /// throws over it.
   /// Anything that is not a map is ignored, and so is a key the form no
   /// longer has. A field whose key is missing, or whose value no longer fits,
   /// keeps what it has. So does a field or a subform whose own restore
@@ -268,13 +269,16 @@ class AdvancedFormController
   // field holding a Map<String, dynamic> cannot take, and a codec that casts
   // to one throws on. Maps with string keys and lists are copied, the rest is
   // kept as it is.
-  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) =>
-      json.keys.every((key) => key is String)
-          ? <String, Object?>{
-              for (final MapEntry(:key, :value) in json.entries)
-                if (key is String) key: _valueAsDecoded(value),
-            }
-          : json;
+  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) {
+    final decoded = <String, Object?>{};
+    for (final MapEntry(:key, :value) in json.entries) {
+      if (key is! String) {
+        return json;
+      }
+      decoded[key] = _valueAsDecoded(value);
+    }
+    return decoded;
+  }
 
   static Object? _valueAsDecoded(Object? json) => switch (json) {
         Map() => _asDecoded(json),
@@ -377,26 +381,26 @@ class AdvancedFormController
   /// Calls [save] with [valuesToJson] whenever a value in the tree changes, and
   /// returns a function that stops it.
   ///
-  /// The write comes right after the change, in a microtask: once the
+  /// The save comes right after the change, in a microtask: once the
   /// listeners of the change have run, relations included, so it holds what
   /// they changed in answer. Changes made together, such as those of
-  /// [resetAll] or [restoreValues], are written once. A change that leaves
+  /// [resetAll] or [restoreValues], are saved once. A change that leaves
   /// [valuesToJson] as it was, such as one of a field without a `jsonKey`, is
-  /// not written. A test reads what was written after an `await`.
+  /// not saved. A test reads what was saved after `await pumpEventQueue()`.
   ///
-  /// [save] may be async, such as a write of a file or a request. Each write
-  /// then waits for the one before it to end, so two never run at once and
-  /// the newest values are written last. Values that change meanwhile are
-  /// written once, right after. What [save] throws, at once or later, goes to
+  /// [save] may be async, such as a file or a request. Each save then waits
+  /// for the one before it to end, so two never run at once and the newest
+  /// values are saved last. Values that change meanwhile are saved once,
+  /// right after. What [save] throws, at once or later, goes to
   /// [FlutterError.reportError].
   ///
   /// With a [debounce], [save] waits instead until the values have been
-  /// still for that long, and a write that is still waiting is made at once
-  /// when the app leaves the foreground. Whatever the wait, a write that is
+  /// still for that long, and a save that is still waiting is made at once
+  /// when the app leaves the foreground. Whatever the wait, a save that is
   /// waiting when this form is disposed is made then, so a draft is not lost
   /// to it.
   ///
-  /// Stopping drops a waiting write instead. A write in progress cannot be
+  /// Stopping drops a waiting save instead. A save in progress cannot be
   /// dropped: the future the stop function returns completes when it has
   /// ended. Before deleting the draft of a form that was just submitted,
   /// stop and await that future.
