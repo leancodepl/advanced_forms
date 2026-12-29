@@ -1,0 +1,188 @@
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+<AdvancedFormsExample preview="DraftDemo" title="onboarding_draft.dart" layout="split">
+
+```dart title="onboarding_form.dart"
+class OnboardingForm extends AdvancedFormController {
+  OnboardingForm(this._storage) {
+    registerFields([name, email, password, newsletter]);
+    restoreValues(_readDraft()); // fills the fields, validates nothing
+    _stopAutosave = autosave(_writeDraft); // from now on, every change
+  }
+
+  static const draftKey = 'onboarding-draft';
+
+  // Stands in for your storage: a Hive box, shared_preferences, a file.
+  final DocsStorage _storage;
+  late Future<void> Function() _stopAutosave;
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+  final email = AdvancedTextFieldController<String>(
+    jsonKey: 'email',
+    validator: filled('Enter your e-mail'),
+  );
+  // No jsonKey: the password never reaches the draft.
+  final password = AdvancedTextFieldController<String>(
+    validator: atLeastLength(8, 'At least 8 characters'),
+  );
+  final newsletter = AdvancedBooleanFieldController<String>(
+    jsonKey: 'newsletter',
+  );
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_storage.getString(draftKey) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _writeDraft(Map<String, Object?> json) =>
+      _storage.setString(draftKey, jsonEncode(json));
+
+  /// After a submit: empty the form and delete the draft.
+  Future<void> startOver() async {
+    final stopped = _stopAutosave(); // every reset value is a change
+    resetAll();
+    _stopAutosave = autosave(_writeDraft);
+    await stopped;
+    _storage.remove(draftKey);
+  }
+}
+```
+
+```dart title="onboarding_screen.dart"
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  final _form = OnboardingForm(DocsStorage.instance);
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!await _form.validate()) {
+      return;
+    }
+    final name = _form.name.fieldValue;
+    await _form.startOver();
+    if (mounted) {
+      ExampleLog.of(context).add('Welcome, $name! The draft is deleted.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Create account', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
+        DocsTextField(
+          field: _form.name,
+          label: 'Name',
+          icon: Icons.person_outline,
+        ),
+        DocsTextField(
+          field: _form.email,
+          label: 'E-mail',
+          icon: Icons.mail_outline,
+        ),
+        DocsTextField(
+          field: _form.password,
+          label: 'Password',
+          icon: Icons.lock_outline,
+          obscureText: true,
+        ),
+        DocsSwitchField(field: _form.newsletter, label: 'Newsletter'),
+        const SizedBox(height: 6),
+        DocsSubmitButton(
+          form: _form,
+          label: 'Create account',
+          onPressed: _submit,
+        ),
+      ],
+    );
+  }
+}
+```
+
+```dart title="draft_demo.dart"
+/// The phone around the app. Killing the app throws the screen and its form
+/// away, as the system does to an app in the background. The draft is in
+/// storage, outside the app, so it is still there when the app opens again.
+class DraftDemo extends StatefulWidget {
+  const DraftDemo({super.key});
+
+  @override
+  State<DraftDemo> createState() => _DraftDemoState();
+}
+
+class _DraftDemoState extends State<DraftDemo> {
+  var _running = true;
+
+  void _killOrOpen() {
+    setState(() => _running = !_running);
+    ExampleLog.of(context).add(
+      _running
+          ? 'Opened: a new form read the draft.'
+          : 'Killed: the form and all it held in memory are gone.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DocsHint(
+          'Type something, then kill the app or reload this page. '
+          'The password has no jsonKey, so it is never saved.',
+        ),
+        DocsPhone(
+          appName: 'Onboarding',
+          app: _running ? const OnboardingScreen() : null,
+          onOpen: _killOrOpen,
+          beside: [
+            DocsStorageView(
+              storage: DocsStorage.instance,
+              storageKey: OnboardingForm.draftKey,
+            ),
+            DocsActions(
+              children: [
+                if (_running)
+                  OutlinedButton.icon(
+                    onPressed: _killOrOpen,
+                    icon: const Icon(Icons.power_settings_new, size: 18),
+                    label: const Text('Kill the app'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: _killOrOpen,
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('Open the app'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>

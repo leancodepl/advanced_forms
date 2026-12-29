@@ -285,6 +285,73 @@ class AsyncSection extends StatelessComponent {
   }
 }
 
+/// "Drafts": a form that is still filled in after the app was killed.
+class DraftSection extends StatelessComponent {
+  const DraftSection({required this.example, super.key});
+
+  final LandingExample example;
+
+  @override
+  Component build(BuildContext context) {
+    return Section(
+      id: 'drafts',
+      eyebrow: 'Drafts',
+      heading: const [.text('A long form that survives a restart.')],
+      lead: rich(
+        'Give a field a `jsonKey` and it is part of the draft. `autosave` '
+        'hands you the form as JSON after every change, `restoreValues` puts '
+        'it back. Type below, then kill the app — or reload this page.',
+      ),
+      children: [
+        ExampleFrame(example: example, layout: .split),
+        ul(classes: 'af-checklist', [
+          li([
+            const strong([.text('Saving is opt-in, field by field.')]),
+            ...rich(
+              ' No `jsonKey`, no saving: that is how the password stays out '
+              'of the draft.',
+            ),
+          ]),
+          li([
+            const strong([.text('The storage is yours.')]),
+            ...rich(
+              ' The package hands over plain JSON and stores nothing. Keep it '
+              'where the app already keeps its data; if it has no local '
+              'storage yet, a Hive box takes the map as it is.',
+            ),
+          ]),
+          li([
+            const strong([.text('A restored form is a quiet form.')]),
+            ...rich(
+              ' Values come back with `prefill`: nothing validates and no '
+              'field shows an error until you call `validate()`.',
+            ),
+          ]),
+          const li([
+            strong([.text('An old draft cannot break the app.')]),
+            .text(
+              ' A key the form no longer has, a value of the wrong type, an '
+              'option that is gone: each is skipped, never thrown.',
+            ),
+          ]),
+          const li([
+            strong([.text('The last keystrokes are not lost.')]),
+            .text(
+              ' Writes can wait for a pause in typing; one that is still '
+              'waiting is made when the app leaves the foreground.',
+            ),
+          ]),
+        ]),
+        const p(classes: 'af-section-more', [
+          a(href: '$docsPath/drafts', [
+            .text('Saving a draft, step by step →'),
+          ]),
+        ]),
+      ],
+    );
+  }
+}
+
 class _Feature {
   const _Feature(this.icon, this.title, this.body);
 
@@ -410,7 +477,7 @@ class SkillBand extends StatelessComponent {
                   'The package ships an Agent Skill that teaches Claude '
                   'Code — or any agent that supports skills — the full '
                   '`advanced_forms` API, so it generates fields, validation, '
-                  'cross-field logic and subforms idiomatically. It ships '
+                  'cross-field logic, subforms and drafts idiomatically. It ships '
                   "in the package: one command puts it into your agent's "
                   'skills folder, then say "build me a sign-up form".',
                 ),

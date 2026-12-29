@@ -6,7 +6,7 @@ import 'package:advanced_forms_landing/examples.dart';
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
-/// The landing page: what advanced_forms is, four live demos, where to go next.
+/// The landing page: what advanced_forms is, five live demos, where to go next.
 class App extends StatelessComponent {
   const App({required this.version, super.key});
 
@@ -31,6 +31,7 @@ class App extends StatelessComponent {
           ModelSection(example: loadExample('signup')),
           ValidationSection(example: loadExample('modes')),
           AsyncSection(example: loadExample('async')),
+          DraftSection(example: loadExample('draft')),
           const Features(),
         ],
       ),

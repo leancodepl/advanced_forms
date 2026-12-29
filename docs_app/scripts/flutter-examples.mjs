@@ -117,8 +117,11 @@ function dartLibrary(example) {
     banner(example.docs.join(", ")) +
     // The prelude is ours, not the author's: a snippet that happens not to need
     // one of these should not have to carry a lint about it. Most snippets do
-    // use all three, which `unnecessary_ignore` would report otherwise.
+    // use the three packages, which `unnecessary_ignore` would report otherwise.
     "// ignore_for_file: unused_import, unnecessary_ignore\n" +
+    "\n" +
+    // For `jsonEncode` and `jsonDecode`, which every example about drafts needs.
+    "import 'dart:convert';\n" +
     "\n" +
     "import 'package:advanced_forms/advanced_forms.dart';\n" +
     "import 'package:advanced_forms_docs_islands/support/support.dart';\n" +

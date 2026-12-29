@@ -54,7 +54,7 @@ real Flutter app at build time, then rendered above the code:
 ````
 
 Every `dart` fence inside the element is concatenated into one file, in document order, so an example may stay split
-across the fences the prose needs. The generated file imports `package:flutter/material.dart`,
+across the fences the prose needs. The generated file imports `dart:convert`, `package:flutter/material.dart`,
 `package:advanced_forms/advanced_forms.dart` and a docs-only support library, so snippets carry no imports.
 
 - `preview` names the widget to mount. Omit it and the first `class X extends StatelessWidget|StatefulWidget` is used.
@@ -72,6 +72,10 @@ across the fences the prose needs. The generated file imports `package:flutter/m
   `DocsHint`, `DocsActions` — keep examples about validation from re-teaching `AdvancedFieldBuilder`. Using one makes
   the frame say so on the page, so nobody copies it into an app expecting it to exist. An example _about_ widget wiring
   should write its own widgets instead.
+- `DocsStorage.instance` is where an example about drafts keeps its JSON, in place of `shared_preferences`: it lasts as
+  long as the browser tab, so a draft survives a reload of the page. `DocsStorageView` shows what it holds under a key.
+- `DocsPhone` draws a phone around an example's app, for showing what is left when the system kills it: with `app:` set
+  to null the app is flung off the screen and its widgets are disposed, and the home screen with its icon is left.
 - `ExampleLog.of(context).add('…')` prints to the **Output** panel under the running example. It is the one docs-only
   call that appears in published snippets.
 

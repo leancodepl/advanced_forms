@@ -1,0 +1,142 @@
+---
+title: Old drafts and restored forms
+description: restoreValues never throws over a draft older than the app. What it skips, what it drops, and what a restored form is like afterwards, with no errors and no statuses.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+## Drafts get old
+
+A draft can be older than the app that reads it, so `restoreValues` never throws over it:
+
+- anything that is not a map, and a key the form no longer has, is ignored (any `Map` will do, also one that did not
+  come from `jsonDecode`),
+- a field whose key is missing keeps the value it has,
+- a value of the wrong type, or a codec that throws, is skipped. In a debug build the exception goes to
+  `FlutterError.reportError`, because there it is more likely a mistake in the codec,
+- an option that is no longer on the list is dropped from the choice: a single select ends with nothing selected, a
+  multi-select with the options that are left. Neither goes back to its initial value, which the user may have changed
+  on purpose.
+
+`restoreValues` may call a field's `restoreValue` or its codec more than once, so keep them free of side effects.
+
+`valuesToJson` does throw, because that is a mistake in the form and not in the data: two children of one form with the
+same key, or a field with a key whose type does not come back from JSON and has no `jsonCodec`. `autosave` checks this
+once when you call it, and reports rather than throws when it happens later.
+
+The draft below was saved by an older version of the app. Restore it and see what each field does with it.
+
+<AdvancedFormsExample preview="OldDraftDemo" title="old_draft.dart" code="collapsed">
+
+```dart title="profile_form.dart"
+enum Plan { free, team }
+
+class ProfileForm extends AdvancedFormController {
+  ProfileForm() {
+    registerFields([name, newsletter, plan]);
+  }
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+  final newsletter = AdvancedBooleanFieldController<String>(
+    jsonKey: 'newsletter',
+    initialValue: true,
+  );
+  final plan = AdvancedSingleSelectFieldController<Plan, String>(
+    jsonKey: 'plan',
+    initialValue: Plan.free,
+    options: Plan.values,
+  );
+}
+```
+
+```dart title="old_draft_demo.dart"
+// Saved by an older version of the app: it had a nickname, kept the
+// newsletter as text, and sold a plan this version no longer has.
+const _oldDraft =
+    '{"name": "Ada", "nickname": "ada99", "newsletter": "yes", '
+    '"plan": "enterprise"}';
+
+class OldDraftDemo extends StatefulWidget {
+  const OldDraftDemo({super.key});
+
+  @override
+  State<OldDraftDemo> createState() => _OldDraftDemoState();
+}
+
+class _OldDraftDemoState extends State<OldDraftDemo> {
+  final _form = ProfileForm();
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  void _restoreOldDraft() {
+    _form.restoreValues(jsonDecode(_oldDraft));
+    ExampleLog.of(context)
+      ..add('name: restored. nickname: no such field, ignored.')
+      ..add('newsletter: not a bool, the field keeps its value.')
+      ..add('plan: the option is gone, nothing is selected.');
+  }
+
+  void _restoreNoDraft() {
+    _form.restoreValues(['not', 'a', 'draft']);
+    ExampleLog.of(context).add('Not a map: nothing changed, nothing thrown.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DocsBanner(message: 'The old draft: $_oldDraft'),
+        DocsTextField(field: _form.name, label: 'Name'),
+        DocsSwitchField(
+          field: _form.newsletter,
+          label: 'Send me the newsletter',
+        ),
+        DocsDropdownField(
+          field: _form.plan,
+          label: 'Plan',
+          optionLabel: (plan) => plan.name,
+        ),
+        DocsFormStatus(form: _form),
+        DocsActions(
+          children: [
+            FilledButton(
+              onPressed: _restoreOldDraft,
+              child: const Text('Restore the old draft'),
+            ),
+            OutlinedButton(
+              onPressed: _restoreNoDraft,
+              child: const Text('Restore a list'),
+            ),
+            TextButton(onPressed: _form.resetAll, child: const Text('Reset')),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>
+
+## What a restored form is like
+
+- **Sections added with `enabled` come back whether they were on or off**, because the form keeps their values either
+  way. A subform taken out with `removeSubform` is not saved while it is out. It keeps its key, so a plain `addSubform`
+  saves it again under it, as when [one section is swapped for
+  another](../subforms/patterns.mdx#swapping-one-section-for-another). `autosave` does not watch a section while it is
+  off; the one thing that changes it then, `resetAll()`, is saved.
+- **No errors and no statuses.** A restored form is a prefilled form. Call `validate()` when you need the verdicts.
+- **Fields without a key are empty.** After a restart the user can be on the last step with no password on the first
+  one, so on submit go to the first step that is not valid.
+- **`wasModified` is true** when the restored values of the attached fields differ from the form's initial values, and
+  `resetAll()` goes back to those initial values, not to the draft.
+- **Read-only fields are left alone**, as with `prefill`.
