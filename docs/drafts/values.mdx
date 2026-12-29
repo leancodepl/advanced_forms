@@ -288,6 +288,9 @@ The list may arrive later. While `options` is empty, a restored choice waits for
 `setOptions` that brings a list, and it is what `valuesToJson()` returns until then, so a save made while the list loads
 does not erase it. `reset()` and any new value forget it.
 
+Until the list arrives the field holds no value: it looks empty, and a rule such as `notNull` fails. Show the select as
+loading while `options` is empty, and validate once the list is there.
+
 One case needs a hand. Selecting the waiting choice is a change of value, so a relation that resets another field
 runs, long after `restoreValues` has finished and can no longer put that field back. Keep the values around the call:
 

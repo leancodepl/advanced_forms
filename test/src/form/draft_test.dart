@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:advanced_forms/advanced_forms.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -136,9 +137,13 @@ void main() {
       },
     );
 
-    test('a section that is switched off is saved, a removed one is not', () {
+    test('a section that is switched off is not saved, nor a removed one', () {
       final form = filled_()..type.select(AccountType.personal);
       expect(form.value.subforms, isNot(contains(form.company)));
+      expect(form.valuesToJson().containsKey('company'), isFalse);
+
+      // The form kept its values, so they are saved again once it is back.
+      form.type.select(AccountType.company);
       expect(form.valuesToJson()['company'], {
         'companyName': 'LeanCode',
         'taxId': '123',
@@ -269,6 +274,17 @@ void main() {
       expect(reported.single, isFormatException);
     });
 
+    test('a draft that came back whole gives back the same JSON', () {
+      const equality = DeepCollectionEquality();
+      final whole = jsonDecode(jsonEncode(filled_().valuesToJson()));
+      final form = OnboardingForm()..restoreValues(whole);
+      expect(equality.equals(form.valuesToJson(), whole), isTrue);
+
+      final partly = {...whole as Map<String, dynamic>, 'email': 42};
+      final other = OnboardingForm()..restoreValues(partly);
+      expect(equality.equals(other.valuesToJson(), partly), isFalse);
+    });
+
     test('what is not a map is ignored', () {
       final form = OnboardingForm()..email.prefill('kept');
       <Object?>[null, 'x', 7, <Object?>[], true].forEach(form.restoreValues);
@@ -312,8 +328,9 @@ void main() {
       expect((writes.last['profile']! as Map)['firstName'], 'J');
     });
 
-    test('holds what a relation changes in answer, in a section going off',
-        () async {
+    test(
+        'leaves out a section that goes off, and holds what a relation '
+        'changed in it once it is back', () async {
       final form = SignupForm();
       addTearDown(form.dispose);
       final writes = <Map<String, Object?>>[];
@@ -322,6 +339,11 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       form.isCompany.setValue(false);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(writes.last, {'isCompany': false});
+
+      form.isCompany.setValue(true);
       await Future<void>.delayed(Duration.zero);
 
       expect((writes.last['company']! as Map)['taxId'], '');

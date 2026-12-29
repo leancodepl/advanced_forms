@@ -239,6 +239,9 @@ Keys only have to be unique within one form. A field's `name` plays no part: it 
 naming a field never puts its value in a draft. A field controller class of your own has to pass the parameter on:
 add `super.jsonKey` to its constructor.
 
+A section added with `enabled:` is saved only while it is on. The form keeps the values of a section that is off, so
+they are saved again when it comes back, but a draft written meanwhile does not hold them.
+
 ## Save and restore
 
 ```dart

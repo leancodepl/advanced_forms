@@ -68,10 +68,16 @@ class AdvancedFormController
   // hand, for the next addSubform.
   final Map<AdvancedFormController, String> _subformKeys = {};
 
-  // The subforms that are saved and put back, with their keys: those that are
-  // attached, and those that their `enabled` condition switched off. One taken
-  // out with removeSubform keeps its key, but is not saved until it is back.
+  // The subforms that are saved, with their keys: those that are attached.
+  // One that its `enabled` condition switched off, or that was taken out with
+  // removeSubform, keeps its key, but is not saved until it is back.
   Iterable<MapEntry<AdvancedFormController, String>> get _savedSubforms =>
+      _subformKeys.entries.where((entry) => value.subforms.contains(entry.key));
+
+  // The subforms a draft is put back into: the saved ones, and the sections
+  // that are switched off, which a draft made by hand or by an older version
+  // of the app may still hold.
+  Iterable<MapEntry<AdvancedFormController, String>> get _restoredSubforms =>
       _subformKeys.entries.where(
         (entry) =>
             value.subforms.contains(entry.key) ||
@@ -143,9 +149,10 @@ class AdvancedFormController
   /// with a `jsonKey` as a nested map. A field or subform without one is left
   /// out, which is how a password stays out of the draft.
   ///
-  /// A section added with `enabled` is saved whether it is on or off, because
-  /// this form keeps its values either way. A subform taken out with
-  /// [removeSubform] is not.
+  /// A section that its `enabled` condition has switched off is left out, and
+  /// so is a subform taken out with [removeSubform]: the map holds what is
+  /// part of the form now. This form still keeps the values of such a
+  /// section, so they are saved again once it is back.
   ///
   /// What the map is for is up to the app. For a draft that outlives the app,
   /// pass it to `jsonEncode` and keep the string wherever the app keeps
@@ -296,7 +303,8 @@ class AdvancedFormController
         );
       }
     }
-    for (final MapEntry(key: subform, value: key) in _savedSubforms.toList()) {
+    for (final MapEntry(key: subform, value: key)
+        in _restoredSubforms.toList()) {
       if (json.containsKey(key)) {
         subform
           .._restoringInParent = true
@@ -355,13 +363,13 @@ class AdvancedFormController
 
   // Every value restoreValues() may write or the app's listeners may change in
   // answer, flat, so that its length counts the fields: this tree's fields,
-  // and those of saved sections that are switched off, which the tree does
-  // not listen to.
+  // and those of sections that are switched off, which the tree does not
+  // listen to.
   List<Object?> _savedValues() => [
         for (final field in value.fields) field.fieldValue,
         for (final subform in {
           ...value.subforms,
-          for (final MapEntry(key: subform) in _savedSubforms) subform,
+          for (final MapEntry(key: subform) in _restoredSubforms) subform,
         })
           ...subform._savedValues(),
       ];
