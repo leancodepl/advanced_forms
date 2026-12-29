@@ -289,6 +289,12 @@ class AdvancedFieldController<T, E extends Object>
     _publishValidationMode(_parentEnabled ? mode : ValidationMode.manual);
   }
 
+  /// Grows when what [valueToJson] returns changes while the value does not,
+  /// as when a select's saved choice stops waiting for its options. The form
+  /// reads it on every notification, so that an autosave writes.
+  @internal
+  int get jsonRevision => 0;
+
   /// Applies the form's mode and enabled flag; this field's own mode wins if set.
   @internal
   void applyValidationMode(ValidationMode mode, {required bool enabled}) {

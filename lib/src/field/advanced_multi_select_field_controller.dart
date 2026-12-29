@@ -1,5 +1,6 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
 import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
 
 /// A specialization of [AdvancedFieldController] for a multiple choice of [V] values.
 class AdvancedMultiSelectFieldController<V, E extends Object>
@@ -27,6 +28,29 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   // Saved options that could not be looked up yet because [options] was
   // empty. See the single select.
   List<Object?>? _awaitingOptions;
+
+  var _jsonRevision = 0;
+
+  @internal
+  @override
+  int get jsonRevision => _jsonRevision;
+
+  // What waits is part of what [valueToJson] returns and no part of the
+  // value, so the form hears of its change by the revision.
+  void _await(List<Object?>? json) {
+    if (!identical(_awaitingOptions, json)) {
+      _awaitingOptions = json;
+      _jsonRevision++;
+    }
+  }
+
+  // After a change that may have dropped or set what waits: tells the
+  // listeners if that is all that changed, as nothing else would.
+  void _notifyOfJsonAlone(int revision, Object before) {
+    if (_jsonRevision != revision && value == before && !isDisposed) {
+      notifyListeners();
+    }
+  }
 
   List<V> _options;
 
@@ -62,7 +86,7 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     }
     final awaited = _awaitingOptions;
     if (awaited != null && _options.isNotEmpty) {
-      _awaitingOptions = null;
+      _await(null);
       // Forced: the choices were taken before the field was frozen.
       _selectSaved(awaited, force: true);
     }
@@ -73,24 +97,33 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
   // A write that is refused changes nothing, the waiting choices included.
   @override
   void setValue(Set<V> newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
     if (!value.readOnly || force) {
-      _awaitingOptions = null;
+      _await(null);
     }
     super.setValue(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
   }
 
   @override
   void prefill(Set<V> newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
     if (!value.readOnly || force) {
-      _awaitingOptions = null;
+      _await(null);
     }
     super.prefill(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
   }
 
   @override
   void reset() {
-    _awaitingOptions = null;
+    final revision = _jsonRevision;
+    final before = value;
+    _await(null);
     super.reset();
+    _notifyOfJsonAlone(revision, before);
   }
 
   Object? _encode(V option) => switch (_optionToJson) {
@@ -150,12 +183,15 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     if (json is! List || value.readOnly) {
       return;
     }
+    final revision = _jsonRevision;
+    final before = value;
     if (options.isEmpty) {
-      _awaitingOptions = json;
+      _await(json);
     } else {
-      _awaitingOptions = null;
+      _await(null);
       _selectSaved(json, force: false);
     }
+    _notifyOfJsonAlone(revision, before);
   }
 
   void _selectSaved(List<Object?> json, {required bool force}) {

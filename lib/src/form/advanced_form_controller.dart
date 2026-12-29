@@ -372,8 +372,9 @@ class AdvancedFormController
   /// The write comes right after the change, in a microtask: once the
   /// listeners of the change have run, relations included, so it holds what
   /// they changed in answer. Changes made together, such as those of
-  /// [resetAll] or [restoreValues], are written once. A test reads what was
-  /// written after an `await`.
+  /// [resetAll] or [restoreValues], are written once. A change that leaves
+  /// [valuesToJson] as it was, such as one of a field without a `jsonKey`, is
+  /// not written. A test reads what was written after an `await`.
   ///
   /// [save] may be async, such as a write of a file or a request. Each write
   /// then waits for the one before it to end, so two never run at once and

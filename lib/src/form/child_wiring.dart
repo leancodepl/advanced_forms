@@ -37,14 +37,17 @@ mixin _ChildWiring on ChangeNotifier {
   void _wireChildren() {
     for (final field in value.fields) {
       var lastValue = field.value.value;
+      var lastJsonRevision = field.jsonRevision;
       var lastStatus = field.value.status;
       // Track error separately from status — swapping one error for another
       // keeps status invalid but changes validationErrors.
       Object? lastError = field.value.error;
       void listener() {
         final state = field.value;
-        if (state.value != lastValue) {
+        final jsonRevision = field.jsonRevision;
+        if (state.value != lastValue || jsonRevision != lastJsonRevision) {
           lastValue = state.value;
+          lastJsonRevision = jsonRevision;
           _handleValuesChanged();
         }
         if (state.status != lastStatus || state.error != lastError) {

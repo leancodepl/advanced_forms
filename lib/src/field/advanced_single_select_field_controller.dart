@@ -1,5 +1,6 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
 import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
 
 /// A specialization of [AdvancedFieldController] for a single choice of [V] from a
 /// list of [options].
@@ -28,6 +29,29 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
   // empty. It waits here for the list, and stays in [valueToJson] meanwhile so
   // that a save made before the list arrives does not erase it.
   Object? _awaitingOptions;
+
+  var _jsonRevision = 0;
+
+  @internal
+  @override
+  int get jsonRevision => _jsonRevision;
+
+  // What waits is part of what [valueToJson] returns and no part of the
+  // value, so the form hears of its change by the revision.
+  void _await(Object? json) {
+    if (!identical(_awaitingOptions, json)) {
+      _awaitingOptions = json;
+      _jsonRevision++;
+    }
+  }
+
+  // After a change that may have dropped or set what waits: tells the
+  // listeners if that is all that changed, as nothing else would.
+  void _notifyOfJsonAlone(int revision, Object before) {
+    if (_jsonRevision != revision && value == before && !isDisposed) {
+      notifyListeners();
+    }
+  }
 
   List<V> _options;
 
@@ -64,7 +88,7 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     }
     final awaited = _awaitingOptions;
     if (awaited != null && _options.isNotEmpty) {
-      _awaitingOptions = null;
+      _await(null);
       // Forced: the choice was taken before the field was frozen.
       _selectSaved(awaited, force: true);
     }
@@ -75,24 +99,33 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
   // A write that is refused changes nothing, the waiting choice included.
   @override
   void setValue(V? newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
     if (!value.readOnly || force) {
-      _awaitingOptions = null;
+      _await(null);
     }
     super.setValue(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
   }
 
   @override
   void prefill(V? newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
     if (!value.readOnly || force) {
-      _awaitingOptions = null;
+      _await(null);
     }
     super.prefill(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
   }
 
   @override
   void reset() {
-    _awaitingOptions = null;
+    final revision = _jsonRevision;
+    final before = value;
+    _await(null);
     super.reset();
+    _notifyOfJsonAlone(revision, before);
   }
 
   Object? _encode(V option) => switch (_optionToJson) {
@@ -149,12 +182,17 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     }
     if (json == null) {
       prefill(null);
-    } else if (options.isEmpty) {
-      _awaitingOptions = json;
+      return;
+    }
+    final revision = _jsonRevision;
+    final before = value;
+    if (options.isEmpty) {
+      _await(json);
     } else {
-      _awaitingOptions = null;
+      _await(null);
       _selectSaved(json, force: false);
     }
+    _notifyOfJsonAlone(revision, before);
   }
 
   void _selectSaved(Object json, {required bool force}) {

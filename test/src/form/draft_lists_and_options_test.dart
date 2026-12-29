@@ -1,6 +1,7 @@
 // Drafts where the tree or the options are not all there when the draft is
 // read: options that arrive later, relations between fields, a list of
 // subforms.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:advanced_forms/advanced_forms.dart';
@@ -271,6 +272,65 @@ void main() {
         ..country.setOptions(const [poland, germany]);
       expect(form.country.fieldValue, isNull);
     });
+
+    test('a choice that is not on the list is written out of the draft',
+        () async {
+      final form = CompanyForm()
+        ..restoreValues({
+          'country': 'XX',
+          'markets': ['XX'],
+        });
+      Map<String, Object?>? disk;
+      form.autosave((json) => disk = json);
+
+      form.country.setOptions(const [poland, germany]);
+      await Future<void>.delayed(Duration.zero);
+      expect(disk, {
+        'country': null,
+        'markets': ['XX'],
+        'note': '',
+      });
+
+      form.markets.setOptions(const [poland, germany]);
+      await Future<void>.delayed(Duration.zero);
+      expect(disk!['markets'], isEmpty);
+    });
+
+    test('a choice that is on the list is written as it was', () async {
+      final form = CompanyForm()..restoreValues({'country': 'PL'});
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+
+      form.country.setOptions(const [poland, germany]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(form.country.fieldValue, poland);
+      // The draft already says PL.
+      expect(writes, isEmpty);
+    });
+
+    test('a waiting choice that a reset forgets is written out', () async {
+      final form = CompanyForm()..restoreValues({'country': 'PL'});
+      Map<String, Object?>? disk;
+      form.autosave((json) => disk = json);
+
+      form.country.reset();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(disk!['country'], isNull);
+    });
+
+    test('a draft read while the options load reaches a running autosave',
+        () async {
+      final form = CompanyForm();
+      Map<String, Object?>? disk;
+      form
+        ..autosave((json) => disk = json)
+        ..restoreValues({'country': 'PL'});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(disk!['country'], 'PL');
+    });
   });
 
   group('a multi-select', () {
@@ -440,6 +500,122 @@ void main() {
   });
 
   group('autosave', () {
+    test('a field without a jsonKey writes nothing', () async {
+      final saved = AdvancedTextFieldController<String>(jsonKey: 'name');
+      final secret = AdvancedTextFieldController<String>();
+      final form = AdvancedFormController()..registerFields([saved, secret]);
+      addTearDown(form.dispose);
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+
+      secret.setValue('1234');
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, isEmpty);
+
+      saved.setValue('Ada');
+      secret.setValue('12345');
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, [
+        {'name': 'Ada'},
+      ]);
+
+      secret.setValue('');
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, hasLength(1));
+    });
+
+    test('a value typed back is written, as the draft holds the other one',
+        () async {
+      final field = AdvancedTextFieldController<String>(jsonKey: 'name');
+      final form = AdvancedFormController()..registerFields([field]);
+      addTearDown(form.dispose);
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add);
+
+      field.setValue('a');
+      await Future<void>.delayed(Duration.zero);
+      field.setValue('');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(writes, [
+        {'name': 'a'},
+        {'name': ''},
+      ]);
+    });
+
+    testWidgets('a value typed and taken back within the wait writes nothing',
+        (tester) async {
+      final field = AdvancedTextFieldController<String>(jsonKey: 'name');
+      final form = AdvancedFormController()..registerFields([field]);
+      final writes = <Map<String, Object?>>[];
+      form.autosave(writes.add, debounce: const Duration(milliseconds: 300));
+
+      field.setValue('a');
+      await tester.pump(const Duration(milliseconds: 100));
+      field.setValue('');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(writes, isEmpty);
+
+      form.dispose();
+      expect(writes, isEmpty);
+    });
+
+    test('a change of nothing saved does not queue behind a write in progress',
+        () async {
+      final saved = AdvancedTextFieldController<String>(jsonKey: 'name');
+      final secret = AdvancedTextFieldController<String>();
+      final form = AdvancedFormController()..registerFields([saved, secret]);
+      addTearDown(form.dispose);
+      final writes = <Map<String, Object?>>[];
+      final gate = Completer<void>();
+      final stop = form.autosave((json) {
+        writes.add(json);
+        return gate.future;
+      });
+
+      saved.setValue('Ada');
+      await Future<void>.delayed(Duration.zero);
+      secret.setValue('1234');
+      await Future<void>.delayed(Duration.zero);
+      gate.complete();
+      await stop();
+
+      expect(writes, hasLength(1));
+    });
+
+    test('after a write that failed, the same values are written again',
+        () async {
+      final reported = <Object>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = previous);
+
+      final saved = AdvancedTextFieldController<String>(jsonKey: 'name');
+      final secret = AdvancedTextFieldController<String>();
+      final form = AdvancedFormController()..registerFields([saved, secret]);
+      addTearDown(form.dispose);
+      final writes = <Map<String, Object?>>[];
+      var diskIsFull = true;
+      form.autosave((json) {
+        if (diskIsFull) {
+          return Future<void>.error(StateError('disk full'));
+        }
+        writes.add(json);
+        return Future<void>.value();
+      });
+
+      saved.setValue('Ada');
+      await Future<void>.delayed(Duration.zero);
+      expect(reported.single, isStateError);
+
+      diskIsFull = false;
+      secret.setValue('1234');
+      await Future<void>.delayed(Duration.zero);
+      expect(writes, [
+        {'name': 'Ada'},
+      ]);
+    });
+
     test('says at once that a name is used twice', () {
       final form = AdvancedFormController()
         ..registerFields([
