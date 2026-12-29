@@ -47,10 +47,9 @@ class _Autosave with WidgetsBindingObserver {
   void _onValuesChanged() {
     if (_debounce == Duration.zero) {
       // Not now: listeners that come after this one, such as a relation, may
-      // still change a value in answer, one a section that is off included,
-      // which no notification would bring here. A microtask runs after all
-      // of them, and after every other change made together, as in
-      // resetAll() or restoreValues(), but before anything else can happen.
+      // still change a value in answer. A microtask runs after all of them,
+      // and after every other change made together, as in resetAll() or
+      // restoreValues(), but before anything else can happen.
       if (!_queued) {
         _queued = true;
         scheduleMicrotask(flush);
