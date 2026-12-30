@@ -1,6 +1,6 @@
 ## 0.4.0
 
-Drafts: a long form now survives an app restart. The user closes the app halfway through, comes back later, and everything they typed is still there.
+Drafts: a new, opt-in API that lets a long form survive an app restart. Mark the fields to save, and the form gives you its values as JSON, puts them back, and can save them after every change.
 
 * **Save and restore in one call each.** `form.valuesToJson()` gives the form as plain JSON and `form.restoreValues(json)` puts it back.
 * **Autosave in one line.** `form.autosave(save)` saves after every change. With `debounce:` it waits for a pause in typing, and what is still waiting is saved when the app leaves the foreground.
