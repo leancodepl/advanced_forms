@@ -1,13 +1,24 @@
-## Unreleased
+## 0.4.0
 
-* New `form.valuesToJson()`, `form.restoreValues(json)` and `form.autosave(save)` save a form as a draft. Fields opt in with `jsonKey`, and subforms with `addSubform(form, jsonKey: ...)`.
-* A field whose value is not JSON as it is, such as a `DateTime`, takes a `jsonCodec`, and `FieldCodec(encode: ..., decode: ...)` makes one from two functions. A select whose options are a class takes `toJson: (option) => option.id`; an enum is saved by its name without it.
-* New `RestorableFormValues(form)` keeps a form's values in Flutter's state restoration data: register it in the `restoreState` of a `State` with `RestorationMixin`.
+Drafts: a long form now survives an app restart. The user closes the app halfway through, comes back later, and everything they typed is still there.
+
+* **Save and restore in one call each.** `form.valuesToJson()` gives the form as plain JSON and `form.restoreValues(json)` puts it back.
+* **Autosave in one line.** `form.autosave(save)` saves after every change. With `debounce:` it waits for a pause in typing, and what is still waiting is saved when the app leaves the foreground.
+* **You choose what is saved.** Only fields with a `jsonKey` go into a draft, so a password without one is never saved. Subforms join with `addSubform(form, jsonKey: ...)`.
+* **You choose where it is kept.** The package stores nothing itself: keep the JSON in `shared_preferences`, a Hive box, a file or on your server.
+* **Old drafts are safe.** `restoreValues` never throws over a draft from an older version of the app, and a restored form shows no errors until you validate it.
+* **Any type of value.** A `DateTime` or a class of your own takes a `jsonCodec`, and `FieldCodec(encode: ..., decode: ...)` makes one from two functions. A select of a class takes `toJson: (option) => option.id`, and an enum is saved by its name.
+* **Options that load later.** A select whose options come from the server keeps its saved choice until `setOptions` brings the list.
+* **Works with Flutter's state restoration.** `RestorableFormValues(form)` keeps a form's values in the restoration data: register it in the `restoreState` of a `State` with `RestorationMixin`.
+* **Try it.** The [drafts docs](https://advanced-forms.leancode.co/docs/drafts) have a live demo: type, kill the app and open it again.
+
+Also in this release:
+
 * `resetAll()` now fires `onValuesChanged` when it resets a section that its `enabled:` condition has switched off.
 
 Breaking changes:
 
-* `AdvancedFormController` has new methods `valuesToJson`, `restoreValues` and `autosave`, and `AdvancedFieldController` has `valueToJson` and `restoreValue`. A method of your own subclass with one of these names now overrides it, or no longer compiles: rename it. An override of `valuesToJson` or `restoreValues` on a form must call `super`, and the analyzer warns when it does not.
+* `AdvancedFormController` has new methods `valuesToJson`, `restoreValues` and `autosave`, and `AdvancedFieldController` has `valueToJson` and `restoreValue`. If your own subclass has a method with one of these names, rename it. An override of `valuesToJson` or `restoreValues` on a form must call `super`, and the analyzer warns when it does not.
 
 ## 0.3.1
 
