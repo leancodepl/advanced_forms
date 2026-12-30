@@ -269,16 +269,14 @@ class AdvancedFormController
   // field holding a Map<String, dynamic> cannot take, and a codec that casts
   // to one throws on. Maps with string keys and lists are copied, the rest is
   // kept as it is.
-  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) {
-    final decoded = <String, Object?>{};
-    for (final MapEntry(:key, :value) in json.entries) {
-      if (key is! String) {
-        return json;
-      }
-      decoded[key] = _valueAsDecoded(value);
-    }
-    return decoded;
-  }
+  static Map<Object?, Object?> _asDecoded(Map<Object?, Object?> json) =>
+      json.keys.every((key) => key is String)
+          ? <String, Object?>{
+              for (final MapEntry(:key, :value)
+                  in json.cast<String, Object?>().entries)
+                key: _valueAsDecoded(value),
+            }
+          : json;
 
   static Object? _valueAsDecoded(Object? json) => switch (json) {
         Map() => _asDecoded(json),

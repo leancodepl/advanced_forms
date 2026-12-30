@@ -1,4 +1,4 @@
-/// Whether every [S] is a [T]. Dart cannot ask this of two type arguments
+/// Whether [S] is a subtype of [T]. Dart cannot ask this of two type arguments
 /// directly, but a list of one is a list of the other exactly then.
 bool isSubtype<S, T>() => <S>[] is List<T>;
 
