@@ -1329,6 +1329,12 @@ a.af-pill-accent:hover {
     order: 1;
     padding: 0.75rem;
   }
+
+  /* Beside a taller example the code is as tall as the example; landing.js
+     measures the room. */
+  .af-example[data-layout="split"] .af-code-panel pre {
+    max-height: max(420px, var(--af-code-room, 0px));
+  }
 }
 
 @media (min-width: 1000px) {
