@@ -48,7 +48,7 @@ every glyph above the fold. To update a font, fetch the Google Fonts CSS with a 
 
 ## Live demos
 
-The four demos are the same `<AdvancedFormsExample>` blocks the docs use, kept in `../docs_app/content/landing/` so the
+The five demos are the same `<AdvancedFormsExample>` blocks the docs use, kept in `../docs_app/content/landing/` so the
 docs app's pipeline compiles them into the Flutter bundle at `/flutter-examples/`. At build time this site reads the
 Dart from those MDX files to display it, and `web/landing.js` attaches each demo as a view of that one Flutter engine
 when it scrolls near — the multi-view embedding the docs use, mirrored in plain JavaScript.

@@ -1,0 +1,45 @@
+---
+title: Testing a draft
+description: A round trip through jsonEncode and jsonDecode, the save that comes in a microtask, the save on leaving the foreground, and a draft the codec cannot read.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+A draft that restores completely gives the same JSON back. Go through `jsonEncode` and `jsonDecode`, as the app does:
+a list or a number can pass the test in memory and still not come back from a string.
+
+```dart
+final saved = jsonEncode(filledForm.valuesToJson());
+final form = OnboardingForm()..restoreValues(jsonDecode(saved));
+expect(form.valuesToJson(), jsonDecode(saved));
+```
+
+Without a debounce, the save comes in a microtask, so read it after `await pumpEventQueue()`:
+
+```dart
+form.autosave(saves.add);
+form.email.setValue('a');
+await pumpEventQueue();
+expect(saves.single['email'], 'a');
+```
+
+The save on leaving the foreground needs the binding, so test it with `testWidgets`:
+
+```dart
+form.autosave(saves.add, debounce: const Duration(seconds: 1));
+form.email.setValue('a');
+tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+expect(saves, hasLength(1));
+```
+
+A reported error fails a `testWidgets` test. One that restores a draft its codec cannot read, on purpose, takes
+the error afterwards:
+
+```dart
+form.restoreValues({'birthDate': 'not a date'});
+expect(tester.takeException(), isFormatException);
+```

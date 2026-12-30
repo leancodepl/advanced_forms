@@ -1,10 +1,17 @@
 import 'package:advanced_forms/src/field/advanced_field_controller.dart';
+import 'package:advanced_forms/src/field/json_types.dart';
+import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
 
 /// A specialization of [AdvancedFieldController] for a single choice of [V] from a
 /// list of [options].
 class AdvancedSingleSelectFieldController<V, E extends Object>
     extends AdvancedFieldController<V?, E> {
   /// Creates a new [AdvancedSingleSelectFieldController].
+  ///
+  /// [toJson] turns one option into JSON for saving, such as its id. Without
+  /// it an enum is saved by name and anything else as it is. Nothing has to
+  /// turn it back: [restoreValue] looks the saved option up in [options].
   AdvancedSingleSelectFieldController({
     required super.initialValue,
     super.validator,
@@ -12,7 +19,40 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
-  }) : _options = List.unmodifiable(options);
+    super.jsonKey,
+    Object? Function(V option)? toJson,
+  })  : _options = List.unmodifiable(options),
+        _optionToJson = toJson;
+
+  final Object? Function(V option)? _optionToJson;
+
+  // A saved option that could not be looked up yet because [options] was
+  // empty. It waits here for the list, and stays in [valueToJson] meanwhile so
+  // that a save made before the list arrives does not erase it.
+  Object? _awaitingOptions;
+
+  var _jsonRevision = 0;
+
+  @internal
+  @override
+  int get jsonRevision => _jsonRevision;
+
+  // What waits is part of what [valueToJson] returns and no part of the
+  // value, so the form hears of its change by the revision.
+  void _await(Object? json) {
+    if (!identical(_awaitingOptions, json)) {
+      _awaitingOptions = json;
+      _jsonRevision++;
+    }
+  }
+
+  // After a change that may have dropped or set what waits: tells the
+  // listeners if that is all that changed, as nothing else would.
+  void _notifyOfJsonAlone(int revision, Object before) {
+    if (_jsonRevision != revision && value == before && !isDisposed) {
+      notifyListeners();
+    }
+  }
 
   List<V> _options;
 
@@ -44,10 +84,113 @@ class AdvancedSingleSelectFieldController<V, E extends Object>
     _options = List.unmodifiable(options);
     final current = fieldValue;
     if (current != null && !_options.contains(current)) {
-      prefill(null, force: true);
+      // Not the override: a choice that waits for the list outlives this.
+      super.prefill(null, force: true);
+    }
+    final awaited = _awaitingOptions;
+    if (awaited != null && _options.isNotEmpty) {
+      _await(null);
+      // Forced: the choice was taken before the field was frozen.
+      _selectSaved(awaited, force: true);
     }
     revalidateSync();
     notifyListeners();
+  }
+
+  // A write that is refused changes nothing, the waiting choice included.
+  @override
+  void setValue(V? newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
+    if (!value.readOnly || force) {
+      _await(null);
+    }
+    super.setValue(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
+  }
+
+  @override
+  void prefill(V? newValue, {bool force = false}) {
+    final revision = _jsonRevision;
+    final before = value;
+    if (!value.readOnly || force) {
+      _await(null);
+    }
+    super.prefill(newValue, force: force);
+    _notifyOfJsonAlone(revision, before);
+  }
+
+  @override
+  void reset() {
+    final revision = _jsonRevision;
+    final before = value;
+    _await(null);
+    super.reset();
+    _notifyOfJsonAlone(revision, before);
+  }
+
+  Object? _encode(V option) =>
+      _optionToJson?.call(option) ?? (option is Enum ? option.name : option);
+
+  /// The selected option as JSON: what `toJson` makes of it, an enum's name,
+  /// or the option itself.
+  ///
+  /// Throws a [StateError] when the options are not JSON themselves, such as
+  /// a class from an API, and no `toJson` was given. The type decides, not
+  /// the value, so the mistake shows before an option is picked.
+  @override
+  Object? valueToJson() {
+    if (_optionToJson == null && !optionIsJson<V>()) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" has options of type $V, '
+        'which are not JSON. Give the field a toJson that turns one option '
+        'into JSON, such as its id.',
+      );
+    }
+    return _awaitingOptions ??
+        switch (fieldValue) {
+          null => null,
+          final option => _encode(option),
+        };
+  }
+
+  /// Selects the option that [valueToJson] saved, with [prefill]. If it is no
+  /// longer in [options], nothing is selected: the field does not go back to
+  /// its initial value, which the user may have changed on purpose.
+  ///
+  /// While [options] is empty there is nothing to look the option up in, so it
+  /// waits for the next [setOptions] that brings a list, and [valueToJson] goes
+  /// on returning it until then.
+  @override
+  void restoreValue(Object? json) {
+    if (value.readOnly) {
+      return;
+    }
+    if (json == null) {
+      prefill(null);
+      return;
+    }
+    final revision = _jsonRevision;
+    final before = value;
+    if (options.isEmpty) {
+      _await(json);
+    } else {
+      _await(null);
+      _selectSaved(json, force: false);
+    }
+    _notifyOfJsonAlone(revision, before);
+  }
+
+  void _selectSaved(Object json, {required bool force}) {
+    for (final option in options) {
+      if (const DeepCollectionEquality().equals(_encode(option), json)) {
+        super.prefill(option, force: force);
+        return;
+      }
+    }
+    // The choice is gone; what was selected before it was made is not a choice
+    // of the user's.
+    super.prefill(null, force: force);
   }
 
   /// Sets the value of the field to the [option].

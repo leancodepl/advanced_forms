@@ -1,0 +1,302 @@
+---
+title: Values that are not JSON
+description: A DateTime or a class of your own goes through a jsonCodec; FieldCodec makes one from two functions. Selects save one option with toJson and wait for options that arrive later.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+Text, numbers and booleans are saved as they are. Anything else needs a word from you on how it becomes JSON: a codec
+on a field, a `toJson` on a select.
+
+The date below goes through a codec, the class is an enum saved by its name, and the country is a class whose list
+arrives later.
+
+<AdvancedFormsExample preview="TripDraftDemo" title="trip_draft.dart" code="collapsed">
+
+```dart title="trip_form.dart"
+enum TravelClass { economy, business }
+
+class Country {
+  const Country(this.code, this.name);
+
+  final String code;
+  final String name;
+}
+
+// Made once, and given to every date field in the app.
+final dateCodec = FieldCodec<DateTime?>(
+  encode: (date) => date?.toIso8601String(),
+  decode: (json) => json == null ? null : DateTime.parse(json as String),
+);
+
+class TripForm extends AdvancedFormController {
+  TripForm() {
+    registerFields([departure, travelClass, country]);
+  }
+
+  // A DateTime is not JSON: the codec saves it as text.
+  final departure = AdvancedFieldController<DateTime?, String>(
+    jsonKey: 'departure',
+    initialValue: null,
+    jsonCodec: dateCodec,
+  );
+
+  // An enum is saved by its name.
+  final travelClass = AdvancedSingleSelectFieldController<TravelClass, String>(
+    jsonKey: 'class',
+    initialValue: TravelClass.economy,
+    options: TravelClass.values,
+  );
+
+  // A class is saved as whatever toJson makes of it. The list comes later.
+  final country = AdvancedSingleSelectFieldController<Country, String>(
+    jsonKey: 'country',
+    initialValue: null,
+    options: const [],
+    toJson: (country) => country.code,
+  );
+}
+```
+
+```dart title="trip_screen.dart"
+class TripScreen extends StatefulWidget {
+  const TripScreen({super.key, required this.onKill});
+
+  final VoidCallback onKill;
+
+  @override
+  State<TripScreen> createState() => _TripScreenState();
+}
+
+class _TripScreenState extends State<TripScreen> {
+  static const _key = 'trip-draft';
+  static const _countries = [
+    Country('PL', 'Poland'),
+    Country('PT', 'Portugal'),
+    Country('SE', 'Sweden'),
+  ];
+
+  final _storage = DocsStorage.instance;
+  final _form = TripForm();
+
+  @override
+  void initState() {
+    super.initState();
+    _form.restoreValues(_readDraft());
+    _form.autosave((json) => _storage.setString(_key, jsonEncode(json)));
+  }
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_storage.getString(_key) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // Stands in for a request. A restored country waits for this list.
+  void _loadCountries() {
+    setState(() => _form.country.setOptions(_countries));
+  }
+
+  void _moveDeparture(int days) {
+    final from =
+        _form.departure.fieldValue ?? DateUtils.dateOnly(DateTime.now());
+    _form.departure.setValue(DateUtils.addDaysToDate(from, days));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdvancedFieldBuilder<DateTime?, String>(
+          field: _form.departure,
+          builder: (context, state, _) => ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Departure'),
+            subtitle: Text(switch (state.value) {
+              null => 'Not set',
+              final date => MaterialLocalizations.of(
+                context,
+              ).formatMediumDate(date),
+            }),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => _moveDeparture(-1),
+                  icon: const Icon(Icons.remove),
+                  tooltip: 'A day earlier',
+                ),
+                IconButton(
+                  onPressed: () => _moveDeparture(1),
+                  icon: const Icon(Icons.add),
+                  tooltip: 'A day later',
+                ),
+              ],
+            ),
+          ),
+        ),
+        DocsDropdownField(
+          field: _form.travelClass,
+          label: 'Class',
+          optionLabel: (option) => option.name,
+        ),
+        DocsDropdownField(
+          field: _form.country,
+          label: 'Country',
+          optionLabel: (country) => country.name,
+        ),
+        DocsStorageView(storage: _storage, storageKey: _key),
+        DocsActions(
+          children: [
+            OutlinedButton(
+              onPressed: _form.country.options.isEmpty ? _loadCountries : null,
+              child: const Text('Load the countries'),
+            ),
+            OutlinedButton.icon(
+              onPressed: widget.onKill,
+              icon: const Icon(Icons.power_settings_new, size: 18),
+              label: const Text('Kill the app'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+```dart title="trip_draft_demo.dart"
+/// The "app". Killing it throws the screen and its form away, as the system
+/// does to an app in the background; only what is in storage is left.
+class TripDraftDemo extends StatefulWidget {
+  const TripDraftDemo({super.key});
+
+  @override
+  State<TripDraftDemo> createState() => _TripDraftDemoState();
+}
+
+class _TripDraftDemoState extends State<TripDraftDemo> {
+  var _launch = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DocsHint(
+          'Load the countries and pick one. Kill the app: the list is gone, '
+          'and the choice waits in the draft until you load it again.',
+        ),
+        TripScreen(
+          key: ValueKey(_launch),
+          onKill: () => setState(() => _launch++),
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>
+
+## A codec on a field
+
+For a value that is not text, a number or a boolean, give the field a `jsonCodec`, a `Codec` from
+`dart:convert` that encodes the value to JSON and decodes it back. `FieldCodec` makes one from two functions:
+
+```dart
+final dateCodec = FieldCodec<DateTime?>(
+  encode: (date) => date?.toIso8601String(),
+  decode: (json) => json == null ? null : DateTime.parse(json as String),
+);
+
+final birthDate = AdvancedFieldController<DateTime?, MyError>(
+  jsonKey: 'birthDate',
+  initialValue: null,
+  jsonCodec: dateCodec,
+);
+```
+
+Make the codec once for a type and give it to every field that holds it. A class of your own that extends `Codec` works
+as well.
+
+This includes a typed list such as `List<String>`: JSON gives it back as a `List<dynamic>`, so its decoder returns
+`List<String>.from(json! as List)`. A field whose type does not come back from JSON and has no codec is refused when it
+is saved, with a `StateError` that names it.
+
+A field class of your own can override `valueToJson` and `restoreValue` instead. `restoreValue` has to end in `prefill`:
+
+```dart
+class MoneyField<E extends Object> extends AdvancedFieldController<Money?, E> {
+  MoneyField({super.jsonKey, super.validator}) : super(initialValue: null);
+
+  @override
+  Object? valueToJson() => switch (fieldValue) {
+    null => null,
+    Money(:final cents, :final currency) => {'cents': cents, 'currency': currency},
+  };
+
+  @override
+  void restoreValue(Object? json) {
+    switch (json) {
+      case null:
+        prefill(null); // an amount the user cleared
+      case {'cents': final int cents, 'currency': final String currency}:
+        prefill(Money(cents, currency));
+    }
+  }
+}
+```
+
+## Selects
+
+Selects take no codec, only a `toJson` for one option. An option is saved as itself, an enum by its name, or as whatever
+`toJson` makes of it. `restoreValues` then looks the saved option up in `options`, so there is nothing to parse:
+
+```dart
+final country = AdvancedSingleSelectFieldController<Country, MyError>(
+  jsonKey: 'country',
+  initialValue: null,
+  options: const [],
+  toJson: (country) => country.code,
+);
+```
+
+Options that are not JSON themselves, such as a class from your API, need that `toJson`. Without it the field is
+refused when it is saved, with a `StateError` that names it, before any option is picked.
+
+A multi-select lists the options it saves in the order of `options`, not in the order they were picked in, and
+`restoreValues` selects them in that order too, so a restored form gives back the JSON it was restored from.
+
+### Options that arrive later
+
+The list may arrive later. While `options` is empty, a restored choice waits for it: it is selected by the first
+`setOptions` that brings a list, and it is what `valuesToJson()` returns until then, so a save made while the list loads
+does not erase it. `reset()` and any new value forget it.
+
+Until the list arrives the field holds no value: it looks empty, and a rule such as `notNull` fails. Show the select as
+loading while `options` is empty, and validate once the list is there.
+
+One case needs a hand. Selecting the waiting choice is a change of value, so a relation that resets another field
+runs, long after `restoreValues` has finished and can no longer put that field back. Keep the values around the call:
+
+```dart
+// addRelation(country, (c) => c, (_) => city.reset());
+final before = form.valuesToJson();
+form.country.setOptions(countries);
+form.restoreValues(before);
+```
