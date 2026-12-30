@@ -1,0 +1,13 @@
+{
+  "title": "Saving a draft",
+  "icon": "Save",
+  "pages": [
+    "index",
+    "autosave",
+    "values",
+    "lists",
+    "restored-form",
+    "state-restoration",
+    "testing"
+  ]
+}

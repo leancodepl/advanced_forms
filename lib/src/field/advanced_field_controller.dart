@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:advanced_forms/src/field/advanced_field_state.dart';
+import 'package:advanced_forms/src/field/json_types.dart';
 import 'package:advanced_forms/src/validation_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -57,6 +59,11 @@ class AdvancedFieldController<T, E extends Object>
   ///     ? NameError.tooLong
   ///     : null,
   /// ```
+  ///
+  /// [jsonKey] is the key this field is saved under in the form's
+  /// `valuesToJson`. [jsonCodec] is for a value that is not JSON already, such
+  /// as a `DateTime`: [valueToJson] encodes the value with it and
+  /// [restoreValue] decodes. `FieldCodec` makes one from two functions.
   AdvancedFieldController({
     required T initialValue,
     Validator<T, E>? validator,
@@ -64,7 +71,10 @@ class AdvancedFieldController<T, E extends Object>
     FocusNode? focusNode,
     this.name,
     E? Function(List<Object> errors)? mapServerErrors,
+    this.jsonKey,
+    Codec<T, Object?>? jsonCodec,
   })  : _mapServerErrors = mapServerErrors,
+        _jsonCodec = jsonCodec,
         _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
@@ -77,6 +87,10 @@ class AdvancedFieldController<T, E extends Object>
   /// Not used for identity — fields are identified by reference.
   @override
   final String? name;
+
+  /// This field's key in the form's `valuesToJson`. A field without one is not
+  /// saved, which is how a password stays out of a draft.
+  final String? jsonKey;
 
   @override
   final FocusNode? _suppliedFocusNode;
@@ -107,6 +121,7 @@ class AdvancedFieldController<T, E extends Object>
   final T _initialValue;
   final Validator<T, E> _validator;
   final E? Function(List<Object> errors)? _mapServerErrors;
+  final Codec<T, Object?>? _jsonCodec;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
   _ValidationRound<T, E>? _currentRound;
@@ -174,6 +189,53 @@ class AdvancedFieldController<T, E extends Object>
     _rounds.invalidate();
     _lastStatus = null;
     _clearTo(newValue);
+  }
+
+  /// The current value as JSON: the value itself, or what the `jsonCodec`
+  /// given to the constructor encodes it to.
+  ///
+  /// Throws a [StateError] when the field's type is not one that JSON gives
+  /// back, and no codec was given: a `DateTime?`, an enum, but also a
+  /// `List<String>`, which comes back as a `List<dynamic>`. The type decides,
+  /// not the value, so the mistake shows before the first value is set.
+  Object? valueToJson() {
+    final codec = _jsonCodec;
+    if (codec != null) {
+      return codec.encode(fieldValue);
+    }
+    if (!comesBackFromJson<T>()) {
+      throw StateError(
+        'Field "${jsonKey ?? name ?? '<unnamed>'}" holds a $T, which does not come back '
+        'from JSON as it is. Give the field a jsonCodec.',
+      );
+    }
+    return fieldValue;
+  }
+
+  /// Puts back a value that [valueToJson] produced, with [prefill]: nothing
+  /// validates and the field does not count as edited.
+  ///
+  /// JSON of another type than the value is skipped and the field keeps what
+  /// it has. With a `jsonCodec`, whatever its decoder throws is thrown from
+  /// here; the form's `restoreValues` catches it, so a draft from an older
+  /// version of the app cannot break the form.
+  void restoreValue(Object? json) {
+    final codec = _jsonCodec;
+    if (codec != null) {
+      prefill(codec.decode(json));
+    } else if (!_prefillIfFits(json) && json is int) {
+      // JSON does not tell 3.0 from 3, so a whole number may come back as an
+      // int where the field holds a double.
+      _prefillIfFits(json.toDouble());
+    }
+  }
+
+  bool _prefillIfFits(Object? json) {
+    if (json is! T) {
+      return false;
+    }
+    prefill(json);
+    return true;
   }
 
   /// Called when focus moves away from the field. This is what
@@ -244,6 +306,12 @@ class AdvancedFieldController<T, E extends Object>
     _ownMode = mode;
     _publishValidationMode(_parentEnabled ? mode : ValidationMode.manual);
   }
+
+  /// Grows when what [valueToJson] returns changes while the value does not,
+  /// as when a select's saved choice stops waiting for its options. The form
+  /// reads it on every notification, so that an autosave writes.
+  @internal
+  int get jsonRevision => 0;
 
   /// Applies the form's mode and enabled flag; this field's own mode wins if set.
   @internal

@@ -76,8 +76,8 @@ from most to least explicit:
 
 - **Call `validate()`.** It flushes a waiting debounce and awaits the round, so `await field.validate()` is enough to
   assert the async outcome without touching timers.
-- **`fakeAsync`**, from `package:fake_async` (re-exported by `flutter_test`): `async.elapse(const Duration(milliseconds: 300))`
-  fires the debounce, `async.flushMicrotasks()` settles the validator.
+- **`fakeAsync`**, from `package:fake_async` (`flutter_test` does not export it: `flutter pub add dev:fake_async`):
+  `async.elapse(const Duration(milliseconds: 300))` fires the debounce, `async.flushMicrotasks()` settles the validator.
 - **`testWidgets` and `tester.pump(duration)`** when the form is under a widget anyway.
 
 ```dart

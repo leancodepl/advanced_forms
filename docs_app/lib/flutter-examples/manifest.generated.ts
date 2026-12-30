@@ -22,7 +22,9 @@ export interface FlutterExample {
 }
 
 export const flutterExamples: Record<string, FlutterExample> = {
+  "00d3330bfe5e": { preview: "DraftDemo", files: 3, docs: ["docs/drafts/index.mdx","docs_app/content/landing/draft.mdx"], helpers: ["DocsActions","DocsHint","DocsPhone","DocsStorage","DocsStorageView","DocsSubmitButton","DocsSwitchField","DocsTextField"] },
   "047778d0ab54": { preview: "SignupForm", files: 3, docs: ["docs/first-form.mdx","docs_app/content/landing/signup.mdx"] },
+  "0563d89cf212": { preview: "TeamDraftDemo", files: 3, docs: ["docs/drafts/lists.mdx"], helpers: ["DocsActions","DocsHint","DocsStorage","DocsStorageView","DocsTextField"] },
   "0b9a2e834d28": { preview: "CustomModesDemo", files: 2, docs: ["docs/validation/custom-modes.mdx"], helpers: ["DocsActions","DocsFieldStatus","DocsHint","DocsModePicker","DocsSubmitButton","DocsTextField"] },
   "0e5adec0d12e": { preview: "HeroSignupForm", files: 1, docs: ["docs_app/content/landing/hero.mdx"], helpers: ["DocsActions","DocsHint","DocsSubmitButton","DocsSwitchField","DocsTextField"] },
   "16fd48df04c0": { preview: "TextInputDemo", files: 2, docs: ["docs/rendering/text.mdx"], helpers: ["DocsActions"] },
@@ -30,6 +32,8 @@ export const flutterExamples: Record<string, FlutterExample> = {
   "2440ae7a9f0c": { preview: "DraftForm", files: 2, docs: ["docs/form-state/index.mdx"], helpers: ["DocsActions","DocsFailureBanner","DocsFormStatus","DocsHint","DocsSubmitButton","DocsTextField"] },
   "24da91a8b29c": { preview: "PizzaOrderForm", files: 2, docs: ["docs/fields/index.mdx"], helpers: ["DocsActions","DocsChipsField","DocsDropdownField","DocsSubmitButton","DocsSwitchField","DocsTextField"] },
   "3f3d204cc417": { preview: "SelectInputDemo", files: 3, docs: ["docs/rendering/select.mdx"], helpers: ["DocsActions"] },
+  "44abc49628bf": { preview: "TripDraftDemo", files: 3, docs: ["docs/drafts/values.mdx"], helpers: ["DocsActions","DocsDropdownField","DocsHint","DocsStorage","DocsStorageView"] },
+  "4f84d764cc57": { preview: "OldDraftDemo", files: 2, docs: ["docs/drafts/restored-form.mdx"], helpers: ["DocsActions","DocsBanner","DocsDropdownField","DocsFormStatus","DocsSwitchField","DocsTextField"] },
   "5276a0a4f33c": { preview: "FocusForm", files: 2, docs: ["docs/focus.mdx"], helpers: ["DocsActions","DocsSubmitButton","DocsTextField"] },
   "6ca6c8909e84": { preview: "WizardForm", files: 3, docs: ["docs/subforms/wizard.mdx"], helpers: ["DocsActions","DocsDropdownField","DocsSubmitButton","DocsSwitchField","DocsTextField"] },
   "73b97401fc82": { preview: "ProfileForm", files: 2, docs: ["docs/server-errors/index.mdx"], helpers: ["DocsActions","DocsHint","DocsSubmitButton","DocsTextField"] },
@@ -37,6 +41,7 @@ export const flutterExamples: Record<string, FlutterExample> = {
   "8c0ab0393167": { preview: "SliderInputDemo", files: 2, docs: ["docs/rendering/scalar.mdx"], helpers: ["DocsActions"] },
   "9e1503fddf0c": { preview: "PasswordForm", files: 2, docs: ["docs/validation/cross-field.mdx"], helpers: ["DocsTextField"] },
   "a7310b68f19e": { preview: "StateInspector", files: 2, docs: ["docs/concepts/state.mdx"], helpers: ["DocsActions","DocsTextField"] },
+  "aa31dad35842": { preview: "AutosaveDemo", files: 2, docs: ["docs/drafts/autosave.mdx"], helpers: ["DocsActions","DocsModePicker","DocsPill","DocsStorage","DocsStorageView","DocsTextField"] },
   "c513edd2c993": { preview: "PasswordRulesForm", files: 2, docs: ["docs/validation/custom-validators.mdx"], helpers: ["DocsTextField"] },
   "e2356ccef99b": { preview: "GuestListForm", files: 2, docs: ["docs/subforms/index.mdx"], helpers: ["DocsActions","DocsSubmitButton","DocsTextField"] },
   "f18d9e3f4c96": { preview: "ValidationModesDemo", files: 2, docs: ["docs/validation/modes.mdx","docs_app/content/landing/modes.mdx"], helpers: ["DocsActions","DocsHint","DocsLinkBanner","DocsModePicker","DocsSubmitButton","DocsTextField"] },

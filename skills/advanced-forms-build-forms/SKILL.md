@@ -1,6 +1,6 @@
 ---
 name: advanced-forms-build-forms
-description: Build Flutter forms on advanced_forms. Use when building or changing a form; when wiring validation, cross-field rules, server field errors, or an edit-form prefill; when a section or wizard step joins the form; when UI collects structured input without being called a form; or when the Flutter project does not depend on advanced_forms yet.
+description: Build Flutter forms on advanced_forms. Use when building or changing a form; when wiring validation, cross-field rules, server field errors, or an edit-form prefill; when a section or wizard step joins the form; when a form should be saved as a draft, persisted, or restored after an app restart; when UI collects structured input without being called a form; or when the Flutter project does not depend on advanced_forms yet.
 ---
 
 # advanced_forms
@@ -91,6 +91,7 @@ Failure and retry on the button, an error summary, or focus on the first invalid
 
 - Server errors (one with `setError`, a whole response with `mapServerErrors:` and `assignServerErrors`), read-only, reset, or prefilling an edit form: [server](references/server.md).
 - A section, a switch, or a wizard step: [subforms](references/subforms.md).
+- A form that is saved and read back, such as a draft that survives an app restart: [drafts](references/drafts.md). It is two calls, `valuesToJson()` and `restoreValues(json)`; the file also says where to keep the JSON.
 
 **Done when** server errors, prefill, read-only, and subform behavior match that file, or the screen has none of them.
 

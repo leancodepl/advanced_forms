@@ -278,4 +278,14 @@ void main() {
       expect(validated, const [initialValue, initialValue]);
     });
   });
+
+  test('validate() clears a pushed error once the sync validator passes',
+      () async {
+    final plain = TestField(initialValue: initialValue);
+    addTearDown(plain.dispose);
+    plain.setError(TestError.malformed);
+
+    expect(await plain.validate(), isTrue);
+    expect(plain.error, isNull);
+  });
 }

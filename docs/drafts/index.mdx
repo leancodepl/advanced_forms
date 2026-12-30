@@ -1,0 +1,358 @@
+---
+title: Saving a draft
+description: valuesToJson and restoreValues turn the form's values into plain JSON and back, so a long form survives an app restart. Where the JSON is kept is up to the app.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+A long form, such as an onboarding over several screens, should still be filled in when the user comes back after the
+system killed the app. Saving and reading a form is one call each way: `valuesToJson()` gives the values as plain JSON,
+and `restoreValues(json)` puts them back. The package does not store anything; [where the JSON is
+kept](#where-to-keep-the-draft) is up to the app.
+
+Type something below, then kill the app, or reload this page. What the app saved is shown next to the phone.
+
+<AdvancedFormsExample preview="DraftDemo" title="onboarding_draft.dart">
+
+```dart title="onboarding_form.dart"
+class OnboardingForm extends AdvancedFormController {
+  OnboardingForm(this._storage) {
+    registerFields([name, email, password, newsletter]);
+    restoreValues(_readDraft()); // fills the fields, validates nothing
+    _stopAutosave = autosave(_saveDraft); // from now on, every change
+  }
+
+  static const draftKey = 'onboarding-draft';
+
+  // Stands in for your storage: a Hive box, shared_preferences, a file.
+  final DocsStorage _storage;
+  late Future<void> Function() _stopAutosave;
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+  final email = AdvancedTextFieldController<String>(
+    jsonKey: 'email',
+    validator: filled('Enter your e-mail'),
+  );
+  // No jsonKey: the password never reaches the draft.
+  final password = AdvancedTextFieldController<String>(
+    validator: atLeastLength(8, 'At least 8 characters'),
+  );
+  final newsletter = AdvancedBooleanFieldController<String>(
+    jsonKey: 'newsletter',
+  );
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_storage.getString(draftKey) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _saveDraft(Map<String, Object?> json) =>
+      _storage.setString(draftKey, jsonEncode(json));
+
+  /// After a submit: empty the form and delete the draft.
+  Future<void> startOver() async {
+    final stopped = _stopAutosave(); // every reset value is a change
+    resetAll();
+    _stopAutosave = autosave(_saveDraft);
+    await stopped;
+    _storage.remove(draftKey);
+  }
+}
+```
+
+```dart title="onboarding_screen.dart"
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  final _form = OnboardingForm(DocsStorage.instance);
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!await _form.validate()) {
+      return;
+    }
+    final name = _form.name.fieldValue;
+    await _form.startOver();
+    if (mounted) {
+      ExampleLog.of(context).add('Welcome, $name! The draft is deleted.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Create account', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
+        DocsTextField(
+          field: _form.name,
+          label: 'Name',
+          icon: Icons.person_outline,
+        ),
+        DocsTextField(
+          field: _form.email,
+          label: 'E-mail',
+          icon: Icons.mail_outline,
+        ),
+        DocsTextField(
+          field: _form.password,
+          label: 'Password',
+          icon: Icons.lock_outline,
+          obscureText: true,
+        ),
+        DocsSwitchField(field: _form.newsletter, label: 'Newsletter'),
+        const SizedBox(height: 6),
+        DocsSubmitButton(
+          form: _form,
+          label: 'Create account',
+          onPressed: _submit,
+        ),
+      ],
+    );
+  }
+}
+```
+
+```dart title="draft_demo.dart"
+/// The phone around the app. Killing the app throws the screen and its form
+/// away, as the system does to an app in the background. The draft is in
+/// storage, outside the app, so it is still there when the app opens again.
+class DraftDemo extends StatefulWidget {
+  const DraftDemo({super.key});
+
+  @override
+  State<DraftDemo> createState() => _DraftDemoState();
+}
+
+class _DraftDemoState extends State<DraftDemo> {
+  var _running = true;
+
+  void _killOrOpen() {
+    setState(() => _running = !_running);
+    ExampleLog.of(context).add(
+      _running
+          ? 'Opened: a new form read the draft.'
+          : 'Killed: the form and all it held in memory are gone.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DocsHint(
+          'Type something, then kill the app or reload this page. '
+          'The password has no jsonKey, so it is never saved.',
+        ),
+        DocsPhone(
+          appName: 'Onboarding',
+          app: _running ? const OnboardingScreen() : null,
+          onOpen: _killOrOpen,
+          beside: [
+            DocsStorageView(
+              storage: DocsStorage.instance,
+              storageKey: OnboardingForm.draftKey,
+            ),
+            DocsActions(
+              children: [
+                if (_running)
+                  OutlinedButton.icon(
+                    onPressed: _killOrOpen,
+                    icon: const Icon(Icons.power_settings_new, size: 18),
+                    label: const Text('Kill the app'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: _killOrOpen,
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('Open the app'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>
+
+Flutter's state restoration brings a screen back too, but only after the system killed the app in the background;
+[With Flutter's state restoration](./state-restoration.mdx) says how the two differ.
+
+## Say what should be saved
+
+A field is saved under its `jsonKey`, a subform under the `jsonKey` it was added with. Anything without one is left
+out, which is how a password stays out of the draft.
+
+```dart
+class AddressForm extends AdvancedFormController {
+  AddressForm() {
+    registerFields([street, city]);
+  }
+
+  final street = AdvancedTextFieldController<String>(jsonKey: 'street');
+  final city = AdvancedTextFieldController<String>(jsonKey: 'city');
+}
+
+class OnboardingForm extends AdvancedFormController {
+  OnboardingForm() {
+    registerFields([email, password, newsletter]);
+    addSubform(address, jsonKey: 'address');
+  }
+
+  final email = AdvancedTextFieldController<String>(jsonKey: 'email');
+  final password = AdvancedTextFieldController<String>(); // not saved
+  final newsletter = AdvancedBooleanFieldController<String>(jsonKey: 'newsletter');
+  final address = AddressForm();
+}
+```
+
+```dart
+form.valuesToJson();
+// {email: jan@example.com, newsletter: true, address: {street: Wróbla 8A, city: Warszawa}}
+```
+
+Keys only have to be unique within one form. A field's `name` plays no part: it stays a label for error reports, so
+naming a field never puts its value in a draft. A field controller class of your own has to pass the parameter on:
+add `super.jsonKey` to its constructor.
+
+A section added with `enabled:` is saved only while it is on. The form keeps the values of a section that is off, so
+they are saved again when it comes back, but a draft saved meanwhile does not hold them.
+
+## Save and restore
+
+```dart
+class Onboarding {
+  Onboarding(this._prefs) {
+    form.restoreValues(_readDraft());
+    _stopAutosave = form.autosave(_saveDraft);
+  }
+
+  static const _key = 'onboarding-draft';
+  final SharedPreferences _prefs;
+  final form = OnboardingForm();
+  late final Future<void> Function() _stopAutosave;
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_prefs.getString(_key) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _saveDraft(Map<String, Object?> json) =>
+      _prefs.setString(_key, jsonEncode(json));
+
+  // After a submit that went through.
+  Future<void> deleteDraft() async {
+    await _stopAutosave(); // first, or a save still to come puts it back
+    await _prefs.remove(_key);
+  }
+
+  void dispose() => form.dispose();
+}
+```
+
+`Onboarding` is whatever owns the form in your app: a plain class as here, a `State`, or the form controller itself.
+
+`restoreValues` writes every value with `prefill`: nothing validates and no field shows an error until you call
+`validate()`. `form.value.wasModified` is true when the restored values differ from the initial ones. It takes
+whatever `jsonDecode` returned and ignores anything that is not a draft, so there is nothing to cast.
+The same data from another source, such as a Hive box or a `RestorationBucket`, whose maps are not
+`Map<String, dynamic>`, is read as `jsonDecode` would have given it.
+
+`autosave` calls the function you give it with `valuesToJson()` whenever a value anywhere in the tree changes, or a
+subform is added or removed. Call it after `restoreValues`, otherwise reading the draft saves it back.
+[Autosave](./autosave.mdx) has the rest: when the save comes and how to save less often.
+
+## Delete the draft after a submit
+
+`autosave` returns a function that stops it. Call it and await it before you delete the draft, as `deleteDraft` does
+above:
+
+```dart
+await _stopAutosave();
+await _prefs.remove(_key);
+```
+
+Deleting alone is not enough. A save that waits out a debounce, one that is in progress, or the one made when the
+form is disposed would land after it and put the draft back. The function drops a save that is still waiting, and the
+future it returns completes once a save in progress has ended. [Deleting the draft](./autosave.mdx#deleting-the-draft)
+has the two longer cases: a form that is emptied and used again, and a wizard that saves its step.
+
+## Where to keep the draft
+
+What `autosave` hands you is a `Map<String, Object?>` of plain JSON, so any storage will do. If the app already has
+one, such as `shared_preferences`, a database or a file, keep the draft there, as a string from `jsonEncode`.
+
+If the app has no local storage yet, [Hive](https://pub.dev/packages/hive_ce) is a good fit. A box takes the map as
+it is, so there is nothing to encode, and `restoreValues` reads what the box gives back:
+
+```dart
+// Once, before runApp. `Hive.initFlutter` comes from hive_ce_flutter.
+await Hive.initFlutter();
+final drafts = await Hive.openBox<Object?>('drafts');
+```
+
+```dart
+class Onboarding {
+  Onboarding(this._drafts) {
+    form.restoreValues(_drafts.get(_key));
+    _stopAutosave = form.autosave((json) => _drafts.put(_key, json));
+  }
+
+  static const _key = 'onboarding';
+  final Box<Object?> _drafts;
+  final form = OnboardingForm();
+  late final Future<void> Function() _stopAutosave;
+
+  // After a submit that went through.
+  Future<void> deleteDraft() async {
+    await _stopAutosave();
+    await _drafts.delete(_key);
+  }
+
+  void dispose() => form.dispose();
+}
+```
+
+The original `hive` package has not been updated since 2022; `hive_ce` is its maintained continuation, with the same
+API.
+
+A draft on your server works the same way: `autosave` takes an async function, and the JSON is the request body.
+
+## Where to go next
+
+<Cards>
+  <Card title="Autosave" href="./autosave.mdx" description="When a save comes, how to save less often, and how to delete a draft so that it stays deleted." />
+  <Card title="Values that are not JSON" href="./values.mdx" description="Dates and other types through a codec. Selects, and options that arrive later." />
+  <Card title="A list of subforms" href="./lists.mdx" description="Members the user adds and removes, saved as an array." />
+  <Card title="Old drafts and restored forms" href="./restored-form.mdx" description="What happens to a draft from an older version of the app, and what a restored form is like." />
+  <Card title="With Flutter's state restoration" href="./state-restoration.mdx" description="RestorableFormValues, and how restoration data differs from a draft." />
+  <Card title="Testing a draft" href="./testing.mdx" description="A round trip through jsonEncode, the save in a microtask, the save on leaving the foreground." />
+</Cards>

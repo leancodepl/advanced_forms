@@ -1,0 +1,246 @@
+---
+title: Autosave
+description: autosave saves the draft after every change. When the save comes, how to save less often with a debounce, async saves, and how to delete a draft so that it stays deleted.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+`autosave` calls the function you give it with `valuesToJson()` whenever a value anywhere in the tree changes, or a
+subform is added or removed. A change that leaves the JSON as it was is not saved: typing into a field without a
+`jsonKey`, such as a password, saves nothing. Call it after `restoreValues`, otherwise reading the draft saves it back.
+
+```dart
+form.restoreValues(_readDraft());
+_stopAutosave = form.autosave(_saveDraft);
+```
+
+Pick a wait below and type. With none, every keystroke is a save. With a wait, the save comes once the typing
+stops.
+
+<AdvancedFormsExample preview="AutosaveDemo" title="autosave_demo.dart" code="collapsed">
+
+```dart title="notes_form.dart"
+class NotesForm extends AdvancedFormController {
+  NotesForm() {
+    registerFields([title, body]);
+  }
+
+  final title = AdvancedTextFieldController<String>(jsonKey: 'title');
+  final body = AdvancedTextFieldController<String>(jsonKey: 'body');
+}
+```
+
+```dart title="autosave_demo.dart"
+class AutosaveDemo extends StatefulWidget {
+  const AutosaveDemo({super.key});
+
+  @override
+  State<AutosaveDemo> createState() => _AutosaveDemoState();
+}
+
+class _AutosaveDemoState extends State<AutosaveDemo> {
+  static const _key = 'notes-draft';
+  static const _waits = [
+    Duration.zero,
+    Duration(milliseconds: 300),
+    Duration(seconds: 2),
+  ];
+
+  final _storage = DocsStorage.instance;
+  final _form = NotesForm();
+  final _saves = ValueNotifier(0);
+  var _debounce = Duration.zero;
+  late Future<void> Function() _stopAutosave;
+
+  @override
+  void initState() {
+    super.initState();
+    _form.restoreValues(_readDraft());
+    _stopAutosave = _form.autosave(_saveDraft); // after restoreValues
+  }
+
+  @override
+  void dispose() {
+    _form.dispose(); // makes a save that is still waiting
+    _saves.dispose();
+    super.dispose();
+  }
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_storage.getString(_key) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _saveDraft(Map<String, Object?> json) {
+    _storage.setString(_key, jsonEncode(json));
+    _saves.value++;
+  }
+
+  // Another wait is another autosave: stop the one that runs, start the next.
+  Future<void> _setDebounce(Duration debounce) async {
+    final stopped = _stopAutosave(); // drops a save that is still waiting,
+    _storage.setString(_key, jsonEncode(_form.valuesToJson())); // so save now
+    _stopAutosave = _form.autosave(_saveDraft, debounce: debounce);
+    _saves.value = 0; // count the saves of this wait only
+    setState(() => _debounce = debounce);
+    await stopped;
+  }
+
+  Future<void> _deleteDraft() async {
+    final stopped = _stopAutosave(); // every reset value is a change
+    _form.resetAll();
+    _stopAutosave = _form.autosave(_saveDraft, debounce: _debounce);
+    _saves.value = 0;
+    await stopped;
+    _storage.remove(_key);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DocsModePicker<Duration>(
+          title: 'Wait before a save',
+          options: _waits,
+          selected: _debounce,
+          label: (wait) =>
+              wait == Duration.zero ? 'none' : '${wait.inMilliseconds} ms',
+          onSelected: _setDebounce,
+        ),
+        const SizedBox(height: 8),
+        DocsTextField(field: _form.title, label: 'Title'),
+        DocsTextField(field: _form.body, label: 'Note'),
+        DocsStorageView(storage: _storage, storageKey: _key),
+        DocsActions(
+          children: [
+            ValueListenableBuilder(
+              valueListenable: _saves,
+              builder: (context, saves, _) => DocsPill(
+                label: 'saves: $saves',
+                color: Theme.of(context).colorScheme.tertiary,
+              ),
+            ),
+            OutlinedButton(
+              onPressed: _deleteDraft,
+              child: const Text('Delete the draft'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>
+
+## When the save comes
+
+The save comes right after the change, once everything that listens to it has run, so it holds what your relations
+changed in answer. Changes made together, such as those of `resetAll()` or `restoreValues()`, are saved once.
+
+## Saving less often
+
+To save less often, pass a `debounce`. The save then waits until the values have been still for that long. A save
+that is still waiting is made at once when the app leaves the foreground and when the form is disposed, so the last
+keystrokes are not lost to the wait:
+
+```dart
+form.autosave(_saveDraft, debounce: const Duration(milliseconds: 300));
+```
+
+## An async save
+
+The save may be async, such as a file or a request to your server. Each save then waits for the one before it to end,
+so two never run at once and the newest values are saved last. Values that change meanwhile are saved once, right
+after. Whatever it throws, at once or later, goes to `FlutterError.reportError`. A save that failed is not retried: the
+next change saves again.
+
+```dart
+form.autosave((json) => api.saveDraft(json));
+form.autosave((json) => box.put('onboarding', json)); // a Hive box
+```
+
+Return the `Future` of an async save, as both lines above do. A function with a body in braces that calls the storage
+and returns nothing compiles too, but its save is one `autosave` cannot see: the next save does not wait for it, and
+neither does the stop function.
+
+```dart
+Future<void> _saveDraft(Map<String, Object?> json) =>
+    _prefs.setString(_key, jsonEncode(json));
+```
+
+## State that is not in the form
+
+The step of a wizard is navigation, not a field. Save it next to the form's values, and save when it changes, because
+`autosave` only watches the form:
+
+```dart
+final step = ValueNotifier(0);
+
+Future<void> _saveDraft(Map<String, Object?> json) =>
+    _prefs.setString(_key, jsonEncode({'step': step.value, 'form': json}));
+
+Future<void>? _stepSave;
+
+void goTo(int value) {
+  step.value = value;
+  // Not once the draft is deleted: see below.
+  if (_stopAutosave != null) _stepSave = _saveDraft(form.valuesToJson());
+}
+
+// reading it back, in the constructor
+final draft = _readDraft();
+if (draft case {'form': final saved}) form.restoreValues(saved);
+if (draft case {'step': final int saved} when saved >= 0 && saved < steps.length) {
+  step.value = saved;
+}
+```
+
+Read the two separately, as above, so that a draft without a step still fills the form. And check the step: a draft
+saved by another version of the app can hold a step this one does not have, and then the wizard starts at the first. If
+which steps the wizard shows depends on the values, check it after `restoreValues`, as above.
+
+## Deleting the draft
+
+The function `autosave` returns stops it and drops a save that is still waiting. A save that has already started
+cannot be dropped, so the function returns a `Future` that completes when it has ended. Stop, and await it, before you
+delete the draft. Otherwise the waiting save, the one in progress, or the one made when the form is disposed puts the
+draft back.
+
+It stops only the saves of `autosave`. A save of your own, such as the step's above, goes on, and a Back tapped after
+the submit would bring the whole draft back. So drop the function when you call it, and save only while you still
+have it. With an async storage, a save of your own that has started is not waited for either: await it too before
+you delete.
+
+```dart
+Future<void> submit() async {
+  if (!await form.validate()) return;
+  await api.register(...);
+  final stop = _stopAutosave;
+  _stopAutosave = null; // goTo stops saving too
+  await stop?.call(); // a save in progress lands first
+  await _stepSave; // and so does the step's
+  await _prefs.remove(_key);
+}
+
+Future<void> startOver() async {
+  final stopped = _stopAutosave?.call(); // every reset value is a change
+  form.resetAll();
+  _stopAutosave = form.autosave(_saveDraft);
+  await stopped;
+  await _prefs.remove(_key);
+}
+```
+
+Start saving again before the `await`, as above. Otherwise a second tap stops nothing, starts a second autosave, and
+only one of the two can ever be stopped.

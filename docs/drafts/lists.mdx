@@ -1,0 +1,252 @@
+---
+title: A list of subforms
+description: Members the user adds and removes have no fixed keys. The form that owns the list overrides valuesToJson, restoreValues and resetAll, and saves the members as an array.
+---
+
+{/*
+AI-Provenance:
+  model: Claude Fable 5.2
+  harness: Claude Code
+*/}
+
+A list the user adds to and removes from has no fixed keys, and the members do not exist yet when a draft is read. The
+form that owns the list saves it as an array and builds the members back.
+
+<AdvancedFormsExample preview="TeamDraftDemo" title="team_draft.dart" code="collapsed">
+
+```dart title="team_form.dart"
+class MemberForm extends AdvancedFormController {
+  MemberForm() {
+    registerFields([name]);
+  }
+
+  final name = AdvancedTextFieldController<String>(jsonKey: 'name');
+}
+
+class TeamForm extends AdvancedFormController {
+  TeamForm() {
+    registerFields([teamName]);
+  }
+
+  final teamName = AdvancedTextFieldController<String>(jsonKey: 'team');
+  final members = <MemberForm>[];
+
+  MemberForm addMember() {
+    final member = MemberForm();
+    members.add(member);
+    addSubform(member);
+    return member;
+  }
+
+  void removeMember(MemberForm member) {
+    members.remove(member);
+    removeSubform(member);
+  }
+
+  // A reset form has no members; `super` alone would leave blank ones.
+  @override
+  void resetAll() {
+    while (members.isNotEmpty) {
+      removeMember(members.last);
+    }
+    super.resetAll();
+  }
+
+  @override
+  Map<String, Object?> valuesToJson() => {
+    ...super.valuesToJson(),
+    'members': [for (final member in members) member.valuesToJson()],
+  };
+
+  @override
+  void restoreValues(Object? json) {
+    super.restoreValues(json);
+    if (json case {'members': final List<Object?> saved}) {
+      while (members.length < saved.length) {
+        addMember();
+      }
+      while (members.length > saved.length) {
+        removeMember(members.last);
+      }
+      for (final (index, member) in members.indexed) {
+        member.restoreValues(saved[index]);
+      }
+    }
+  }
+}
+```
+
+```dart title="team_screen.dart"
+class TeamScreen extends StatefulWidget {
+  const TeamScreen({super.key, required this.onKill});
+
+  final VoidCallback onKill;
+
+  @override
+  State<TeamScreen> createState() => _TeamScreenState();
+}
+
+class _TeamScreenState extends State<TeamScreen> {
+  static const _key = 'team-draft';
+
+  final _storage = DocsStorage.instance;
+  final _form = TeamForm();
+
+  @override
+  void initState() {
+    super.initState();
+    _form.restoreValues(_readDraft());
+    // Adding and removing a member is a change too.
+    _form.autosave((json) => _storage.setString(_key, jsonEncode(json)));
+  }
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  // A string that cannot be read is no draft.
+  Object? _readDraft() {
+    try {
+      return jsonDecode(_storage.getString(_key) ?? 'null');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DocsTextField(field: _form.teamName, label: 'Team'),
+        for (final (index, member) in _form.members.indexed)
+          Row(
+            key: ObjectKey(member),
+            children: [
+              Expanded(
+                child: DocsTextField(
+                  field: member.name,
+                  label: 'Member ${index + 1}',
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() => _form.removeMember(member)),
+                icon: const Icon(Icons.close),
+                tooltip: 'Remove',
+              ),
+            ],
+          ),
+        DocsStorageView(storage: _storage, storageKey: _key),
+        DocsActions(
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => setState(_form.addMember),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add a member'),
+            ),
+            OutlinedButton.icon(
+              onPressed: widget.onKill,
+              icon: const Icon(Icons.power_settings_new, size: 18),
+              label: const Text('Kill the app'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+```
+
+```dart title="team_draft_demo.dart"
+/// The "app". Killing it throws the screen and its form away, as the system
+/// does to an app in the background; only what is in storage is left.
+class TeamDraftDemo extends StatefulWidget {
+  const TeamDraftDemo({super.key});
+
+  @override
+  State<TeamDraftDemo> createState() => _TeamDraftDemoState();
+}
+
+class _TeamDraftDemoState extends State<TeamDraftDemo> {
+  var _launch = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DocsHint(
+          'Add a few members, then kill the app: the form that comes back '
+          'has none, and builds them from the draft.',
+        ),
+        TeamScreen(
+          key: ValueKey(_launch),
+          onKill: () => setState(() => _launch++),
+        ),
+      ],
+    );
+  }
+}
+```
+
+</AdvancedFormsExample>
+
+## The recipe
+
+The members are added without a `jsonKey`, and the form overrides three methods:
+
+```dart
+class TeamForm extends AdvancedFormController {
+  final members = <MemberForm>[];
+
+  MemberForm addMember() {
+    final member = MemberForm();
+    members.add(member);
+    addSubform(member);
+    return member;
+  }
+
+  void removeMember(MemberForm member) {
+    members.remove(member);
+    removeSubform(member);
+  }
+
+  // A reset form has no members; `super` alone would leave blank ones.
+  @override
+  void resetAll() {
+    while (members.isNotEmpty) removeMember(members.last);
+    super.resetAll();
+  }
+
+  @override
+  Map<String, Object?> valuesToJson() => {
+    ...super.valuesToJson(),
+    'members': [for (final member in members) member.valuesToJson()],
+  };
+
+  @override
+  void restoreValues(Object? json) {
+    super.restoreValues(json);
+    if (json case {'members': final List<Object?> saved}) {
+      while (members.length < saved.length) addMember();
+      while (members.length > saved.length) removeMember(members.last);
+      for (final (index, member) in members.indexed) {
+        member.restoreValues(saved[index]);
+      }
+    }
+  }
+}
+```
+
+Write an overridden `restoreValues` so that calling it twice with the same JSON changes nothing the second time, as
+above. The form reads a draft again when the app's own relations changed a value that was already put back.
+
+Read the draft with patterns, as above, rather than casts: a draft from an older version of the app may lack the key,
+or hold something else under it. If the override of a subform throws all the same, that subform keeps what it has, the
+rest of the form is still restored, and in a debug build the error goes to `FlutterError.reportError`. An override on
+the form you call `restoreValues` on yourself is your own code, so what it throws reaches you.
+
+Both overrides call `super`, which saves and puts back the fields and subforms, and the analyzer warns about one that
+does not.
