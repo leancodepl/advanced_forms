@@ -45,6 +45,21 @@ class AdvancedFieldController<T, E extends Object>
   /// this field never disposes it. Without one the field makes and owns its
   /// own — see [AdvancedFieldController.focusNode].
   ///
+  /// Pass [mapServerErrors] to say which errors of a server response are this
+  /// field's: it gets errors of the response and returns the one error to
+  /// show here, or null when none of them is about this field. Where the
+  /// field's error is a list, an empty one means the same as null. The form's
+  /// `assignServerErrors` asks every field. The response can be of any shape,
+  /// so match on your own type:
+  ///
+  /// ```dart
+  /// mapServerErrors: (errors) => errors
+  ///     .whereType<ValidationError>()
+  ///     .any((error) => error.code == Codes.nameTooLong)
+  ///     ? NameError.tooLong
+  ///     : null,
+  /// ```
+  ///
   /// [jsonKey] is the key this field is saved under in the form's
   /// `valuesToJson`. [jsonCodec] is for a value that is not JSON already, such
   /// as a `DateTime`: [valueToJson] encodes the value with it and
@@ -55,9 +70,11 @@ class AdvancedFieldController<T, E extends Object>
     AsyncValidation<T, E>? asyncValidation,
     FocusNode? focusNode,
     this.name,
+    E? Function(List<Object> errors)? mapServerErrors,
     this.jsonKey,
     Codec<T, Object?>? jsonCodec,
-  })  : _jsonCodec = jsonCodec,
+  })  : _mapServerErrors = mapServerErrors,
+        _jsonCodec = jsonCodec,
         _value = AdvancedFieldState<T, E>(value: initialValue),
         _initialValue = initialValue,
         _validator = validator ?? ((_) => null),
@@ -103,6 +120,7 @@ class AdvancedFieldController<T, E extends Object>
   // Internals with no public surface.
   final T _initialValue;
   final Validator<T, E> _validator;
+  final E? Function(List<Object> errors)? _mapServerErrors;
   final Codec<T, Object?>? _jsonCodec;
   final AsyncValidation<T, E>? _asyncValidation;
   VoidCallback? _fieldsSubscriptionCleanup;
@@ -245,6 +263,16 @@ class AdvancedFieldController<T, E extends Object>
       ),
       fromCheck: true,
     );
+  }
+
+  /// What this field shows for [errors] of a server response: the answer of
+  /// the `mapServerErrors` callback, or null when none of them is this
+  /// field's. What `AdvancedFormController.assignServerErrors` asks.
+  @internal
+  E? serverErrorFor(List<Object> errors) {
+    final error = _mapServerErrors?.call(errors);
+    // An empty list of errors has nothing to show, so it is no error.
+    return error is Iterable && error.isEmpty ? null : error;
   }
 
   /// Runs a full validation round on the current value and reports whether the

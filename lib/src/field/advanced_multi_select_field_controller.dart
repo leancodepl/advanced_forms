@@ -18,6 +18,7 @@ class AdvancedMultiSelectFieldController<V, E extends Object>
     super.focusNode,
     required List<V> options,
     super.name,
+    super.mapServerErrors,
     super.jsonKey,
     Object? Function(V option)? toJson,
   })  : _options = List.unmodifiable(options),

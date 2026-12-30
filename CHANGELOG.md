@@ -1,3 +1,7 @@
+## Unreleased
+
+* New `mapServerErrors:` on fields and `form.assignServerErrors(errors)` show the errors of a server response on the right fields.
+
 ## 0.4.0
 
 * New drafts API: a form can be saved as plain JSON and put back, so a long form can survive an app restart. See the [Drafts](https://advanced-forms.leancode.co/docs/drafts) docs, with live examples.

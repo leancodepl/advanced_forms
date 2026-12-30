@@ -89,7 +89,7 @@ Failure and retry on the button, an error summary, or focus on the first invalid
 
 ## 5. Open the branch this screen needs
 
-- Server errors, read-only, reset, or prefilling an edit form: [server](references/server.md).
+- Server errors (one with `setError`, a whole response with `mapServerErrors:` and `assignServerErrors`), read-only, reset, or prefilling an edit form: [server](references/server.md).
 - A section, a switch, or a wizard step: [subforms](references/subforms.md).
 - A form that is saved and read back, such as a draft that survives an app restart: [drafts](references/drafts.md). It is two calls, `valuesToJson()` and `restoreValues(json)`; the file also says where to keep the JSON.
 
