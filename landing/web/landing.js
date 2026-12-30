@@ -75,6 +75,32 @@
     });
   }
 
+  // ---------- Code as tall as the example ----------
+
+  // Beside an example that is taller than the code panel, the code may grow to
+  // the example's height. The CSS uses this number only in the side-by-side
+  // layout, and never goes under its own limit.
+  for (const example of document.querySelectorAll('.af-example[data-layout="split"]')) {
+    const stage = example.querySelector(".af-example-stage");
+    const code = example.querySelector(".af-example-code");
+    if (!stage || !code || !("ResizeObserver" in window)) continue;
+
+    const fit = () => {
+      // The panel of the file that is open; the others are not displayed.
+      const pre = [...code.querySelectorAll("pre")].find(panel => panel.offsetParent);
+      if (!pre) return;
+      // What the column holds around the code: the tabs, borders and padding.
+      const around = code.offsetHeight - pre.offsetHeight;
+      code.style.setProperty("--af-code-room", `${stage.offsetHeight - around}px`);
+    };
+
+    // The example grows and shrinks as it runs, and another file changes the
+    // column.
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    observer.observe(code);
+  }
+
   // ---------- Flutter engine ----------
 
   let engine;
